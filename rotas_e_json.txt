@@ -1,0 +1,185 @@
+# Rotas e exemplos de JSON para testes
+
+---
+
+## AUTENTICAÇÃO
+
+### POST /auth/register
+Registrar médica
+
+Body:
+{
+  "username": "dra.maria",
+  "password": "senha123"
+}
+
+---
+
+### POST /auth/login
+Login médica
+
+Body:
+{
+  "username": "dra.maria",
+  "password": "senha123"
+}
+
+Resposta:
+{
+  "token": "eyJhbGciOiJI...",
+  "medicaId": "3ed7a2b1-6386-4fb7-b0b1-99052b6a4d07",
+  "username": "dra.maria"
+}
+
+---
+
+## MÉDICAS
+
+### GET /api/medicas/me
+Consultar dados da médica logada
+
+Headers:
+Authorization: Bearer {token}
+
+---
+
+### GET /api/medicas
+Listar todas as médicas
+
+Headers:
+Authorization: Bearer {token}
+
+---
+
+## PACIENTES
+
+### POST /api/pacientes
+Criar paciente ATIVO
+
+Headers:
+Authorization: Bearer {token}
+Content-Type: application/json
+
+Body:
+{
+  "nome": "Maria Silva Santos",
+  "idade": "28",
+  "paridade": "G1P0",
+  "obstetraPrincipalId": "3ed7a2b1-6386-4fb7-b0b1-99052b6a4d07",
+  "dpp": "2025-08-15",
+  "contratoEntregue": true,
+  "contratoAssinado": false,
+  "apaRealizada": true,
+  "status": "ATIVO",
+  "comorbidades": "Nenhuma"
+}
+
+---
+
+### POST /api/pacientes
+Criar paciente PARTO_FINALIZADO
+
+Headers:
+Authorization: Bearer {token}
+Content-Type: application/json
+
+Body:
+{
+  "nome": "Carla Ferreira",
+  "idade": "32",
+  "paridade": "G2P1",
+  "obstetraPrincipalId": "3ed7a2b1-6386-4fb7-b0b1-99052b6a4d07",
+  "dpp": "2025-10-20",
+  "contratoEntregue": true,
+  "contratoAssinado": true,
+  "apaRealizada": true,
+  "status": "PARTO_FINALIZADO",
+  "ig": 39.5,
+  "inducao": "Sim",
+  "viaParto": "Normal",
+  "cesarianaCausa": null,
+  "parto": "2025-10-18",
+  "hospital": "Hospital Maternidade São José",
+  "obstetrasIds": ["uuid-medica-1", "uuid-medica-2"],
+  "anestesista": "Dr. Roberto Lima",
+  "analgesia": "Peridural",
+  "pediatra": "Dra. Ana Clara",
+  "doula": "Laura Mendes",
+  "comorbidades": "Hipertensão controlada"
+}
+
+---
+
+### GET /api/pacientes
+Listar pacientes da médica logada
+
+Headers:
+Authorization: Bearer {token}
+
+---
+
+### GET /api/pacientes?status=ATIVO
+Filtrar pacientes por status
+
+Headers:
+Authorization: Bearer {token}
+
+---
+
+### GET /api/pacientes?nome=maria
+Buscar pacientes por nome
+
+Headers:
+Authorization: Bearer {token}
+
+---
+
+### GET /api/pacientes/{id}
+Buscar paciente por ID (se for seu)
+
+Headers:
+Authorization: Bearer {token}
+
+---
+
+### PUT /api/pacientes/{id}
+Atualizar paciente
+
+Headers:
+Authorization: Bearer {token}
+Content-Type: application/json
+
+Body:
+{
+  "nome": "Maria Silva Santos",
+  "idade": "28",
+  "paridade": "G1P0",
+  "obstetraPrincipalId": "3ed7a2b1-6386-4fb7-b0b1-99052b6a4d07",
+  "dpp": "2025-08-15",
+  "contratoEntregue": true,
+  "contratoAssinado": true,
+  "apaRealizada": true,
+  "status": "PARTO_FINALIZADO",
+  "ig": 40.2,
+  "inducao": "Não",
+  "viaParto": "Cesárea",
+  "cesarianaCausa": "Sofrimento fetal",
+  "parto": "2025-12-10",
+  "hospital": "Hospital Santa Maria",
+  "obstetrasIds": ["uuid-medica-1", "uuid-medica-2"],
+  "anestesista": "Dr. Carlos Eduardo",
+  "analgesia": "Raquidiana",
+  "pediatra": "Dr. Paulo Henrique",
+  "doula": "Fernanda Lima",
+  "comorbidades": "Nenhuma"
+}
+
+---
+
+### DELETE /api/pacientes/{id}
+Deletar paciente
+
+Headers:
+Authorization: Bearer {token}
+
+---
