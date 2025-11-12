@@ -23,25 +23,25 @@ export default function Login() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (!usuario || !senha) {
-      errorMessage();
-      return;
-    }
+    // if (!usuario || !senha) {
+    //   errorMessage();
+    //   return;
+    // }
 
-    setIsLoading(true);
+    // setIsLoading(true);
 
-    try {
-      const data = await authLogin(usuario, senha);
-      if (data?.token) localStorage.setItem("token", data.token);
-      if (data?.medicaId)
-        localStorage.setItem("medicaId", String(data.medicaId));
-      if (data?.username) localStorage.setItem("username", data.username);
-      router.push("/dashboard");
-    } catch (err) {
-      toast.error("Credenciais inválidas ou erro no login.");
-    } finally {
-      setIsLoading(false);
-    }
+    // try {
+    //   const data = await authLogin(usuario, senha);
+    //   if (data?.token) localStorage.setItem("token", data.token);
+    //   if (data?.medicaId)
+    //     localStorage.setItem("medicaId", String(data.medicaId));
+    //   if (data?.username) localStorage.setItem("username", data.username);
+    router.push("/dashboard");
+    // } catch (err) {
+    //   toast.error("Credenciais inválidas ou erro no login.");
+    // } finally {
+    //   setIsLoading(false);
+    // }
   };
 
   return (
