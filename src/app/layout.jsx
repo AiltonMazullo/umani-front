@@ -1,4 +1,6 @@
 import "./globals.css";
+import { AuthProvider } from "@/context/AuthContext.jsx";
+import { PatientsProvider } from "@/context/PatientsContext.jsx";
 
 export const metadata = {
   title: "Umani",
@@ -9,7 +11,9 @@ export default function RootLayout({ children }) {
   return (
     <html lang="pt-br">
       <body className="font-sans bg-background text-foreground">
-        {children}
+        <AuthProvider>
+          <PatientsProvider>{children}</PatientsProvider>
+        </AuthProvider>
       </body>
     </html>
   );

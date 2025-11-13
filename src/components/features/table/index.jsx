@@ -9,8 +9,10 @@ import {
   TableCell,
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
+import { usePatientsList } from "@/hooks/usePatients";
 
 export default function TableComponent() {
+  const { data: patients, loading, error, refetch } = usePatientsList();
   return (
     <section className="mt-2 px-6">
       <div className="rounded-2xl border border-[#e5e7eb] bg-white shadow-[0_4px_12px_rgba(0,0,0,0.06)]">
@@ -19,6 +21,7 @@ export default function TableComponent() {
           <Button
             variant="outline"
             className="rounded-full px-3 py-1 text-(--secundary) border-[#e5e7eb] cursor-pointer"
+            onClick={() => refetch?.()}
           >
             Mês Atual
           </Button>
@@ -35,61 +38,38 @@ export default function TableComponent() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {[
-                {
-                  nome: "Maria Silva",
-                  idade: 28,
-                  paridade: "G2P1",
-                  status: "Ativa",
-                  consulta: "15/04/2025",
-                },
-                {
-                  nome: "Ana Costa",
-                  idade: 32,
-                  paridade: "G1P0",
-                  status: "Ativa",
-                  consulta: "10/04/2025",
-                },
-                {
-                  nome: "Júlia Santos",
-                  idade: 25,
-                  paridade: "G3P2",
-                  status: "Parto realizado",
-                  consulta: "05/04/2025",
-                },
-                {
-                  nome: "Beatriz Oliveira",
-                  idade: 30,
-                  paridade: "G1P0",
-                  status: "Ativa",
-                  consulta: "20/04/2025",
-                },
-                {
-                  nome: "Carla Pereira",
-                  idade: 27,
-                  paridade: "G2P1",
-                  status: "Ativa",
-                  consulta: "18/04/2025",
-                },
-              ].map((params, i) => (
-                <TableRow key={i}>
-                  <TableCell className="text-(--secundary)">
-                    {params.nome}
+              {loading && (
+                <TableRow>
+                  <TableCell colSpan={5}>Carregando...</TableCell>
+                </TableRow>
+              )}
+              {error && !loading && (
+                <TableRow>
+                  <TableCell colSpan={5} className="text-red-600">
+                    Erro ao carregar pacientes
                   </TableCell>
-                  <TableCell>{params.idade}</TableCell>
-                  <TableCell>{params.paridade}</TableCell>
+                </TableRow>
+              )}
+              {!loading && !error && Array.isArray(patients) && patients.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={5}>Nenhum paciente encontrado</TableCell>
+                </TableRow>
+              )}
+              {!loading && !error && Array.isArray(patients) && patients.map((p, i) => (
+                <TableRow key={p?.id ?? i}>
+                  <TableCell className="text-(--secundary)">{p?.nome ?? "-"}</TableCell>
+                  <TableCell>{p?.idade ?? "-"}</TableCell>
+                  <TableCell>{p?.paridade ?? "-"}</TableCell>
                   <TableCell>
                     <span
                       className={`inline-flex items-center rounded-full px-2 py-1 text-xs border ${
-                        params.status === "Ativa"
-                          ? "bg-[#cfe1d6] text-(--secundary)"
-                          : "bg-[#e4d2c7] text-(--secundary)"
+                        p?.status === "ATIVO" ? "bg-[#cfe1d6] text-(--secundary)" : "bg-[#e4d2c7] text-(--secundary)"
                       }`}
                     >
-                      {params.status}
+                      {p?.status ?? "-"}
                     </span>
                   </TableCell>
-                  <TableCell>{params.consulta}</TableCell>
+                  <TableCell>{p?.ultimaConsulta ?? "-"}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
