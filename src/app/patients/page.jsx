@@ -1,6 +1,6 @@
 "use client";
 import { Button } from "@/components/ui/button";
-import { LogOutIcon} from "lucide-react";
+import { LogOutIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import SheetComponent from "@/components/features/sheet";
@@ -17,7 +17,7 @@ export default function PatientList() {
             <Button
               variant="ghost"
               className="p-2 cursor-pointer"
-              onClick={() => router.back()}
+              onClick={() => router.push("/dashboard")}
               aria-label="Voltar"
             >
               <ArrowLeft size={18} />

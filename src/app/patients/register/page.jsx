@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import ProtectedRoute from "@/components/protectedRoute";
+import ProtectedRoute from "@/components/ProtectedRoute";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";

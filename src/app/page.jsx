@@ -7,7 +7,6 @@ import { Label } from "@/components/ui/label";
 import { useRouter } from "next/navigation";
 import { Heart, EyeClosed, Eye } from "lucide-react";
 import { toast, ToastContainer } from "react-toastify";
-import ProtectedRoute from "@/components/protectedRoute";
 import { useAuth } from "@/hooks/useAuth";
 
 export default function Login() {

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import {
   createPatientService,
   listPatientsService,
@@ -8,17 +8,23 @@ import {
   deletePatientService,
 } from "@/services/patientsService";
 
-export function usePatientsList(filters = {}) {
+export function usePatientsList(filters) {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  // Cria um objeto vazio estável quando nenhum filtro é passado
+  const defaultFiltersRef = useRef({});
+  const stableFilters = filters ?? defaultFiltersRef.current;
 
   const loadList = useCallback(
     async (override = {}) => {
       try {
         setLoading(true);
         setError(null);
-        const res = await listPatientsService({ ...filters, ...override });
+        const res = await listPatientsService({
+          ...stableFilters,
+          ...override,
+        });
         setData(res);
       } catch (err) {
         setError(err);
@@ -26,7 +32,7 @@ export function usePatientsList(filters = {}) {
         setLoading(false);
       }
     },
-    [filters]
+    [stableFilters]
   );
 
   useEffect(() => {

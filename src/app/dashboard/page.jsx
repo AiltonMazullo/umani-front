@@ -12,10 +12,28 @@ import {
 } from "lucide-react";
 import StatCard from "@/components/ui/stat-card";
 import TableComponent from "@/components/features/table";
-import ProtectedRoute from "@/components/protectedRoute";
+import ProtectedRoute from "@/components/ProtectedRoute";
+import { useMyProfile } from "@/hooks/useDoctors";
+import { usePatientsList } from "@/hooks/usePatients";
 
 export default function Dashboard() {
   const [isLoading, setIsLoading] = useState(false);
+  const { data: myProfile, loading: loadingProfile } = useMyProfile();
+  // Quando não há perfil carregado ainda, não passar filtros (undefined) para manter objeto estável no hook
+  const filters = myProfile?.id ? { obstetraPrincipalId: myProfile.id } : undefined;
+  const {
+    data: patients,
+    loading: loadingPatients,
+    error: patientsError,
+  } = usePatientsList(filters);
+
+  const totalPatients = Array.isArray(patients) ? patients.length : 0;
+  const partoFinalizado = Array.isArray(patients)
+    ? patients.filter((p) => p?.status === "PARTO_FINALIZADO").length
+    : 0;
+  const gestantesAtivas = Array.isArray(patients)
+    ? patients.filter((p) => p?.status === "ATIVO").length
+    : 0;
 
   const handleViewPatients = () => {
     setIsLoading(true);
@@ -35,20 +53,20 @@ export default function Dashboard() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 px-6">
             <StatCard
               title="Total de Pacientes"
-              value={156}
-              subtitle="+12 este mês"
+              value={loadingProfile || loadingPatients ? "--" : totalPatients}
+              subtitle={patientsError ? "Erro ao carregar" : ""}
               Icon={Users}
             />
             <StatCard
               title="Partos Finalizados"
-              value={48}
-              subtitle="Este ano"
+              value={loadingProfile || loadingPatients ? "--" : partoFinalizado}
+              subtitle={patientsError ? "Erro ao carregar" : ""}
               Icon={Clock}
             />
             <StatCard
               title="Gestantes Ativas"
-              value={89}
-              subtitle="Em acompanhamento"
+              value={loadingProfile || loadingPatients ? "--" : gestantesAtivas}
+              subtitle={patientsError ? "Erro ao carregar" : ""}
               Icon={Activity}
             />
           </div>
