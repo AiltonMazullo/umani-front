@@ -1,5 +1,6 @@
 "use client";
 import React, { useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import Header from "@/components/features/header";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
@@ -47,7 +48,9 @@ export default function Dashboard() {
     });
   }, [patients, selectedMonth]);
 
-  const totalPatients = Array.isArray(filteredPatients) ? filteredPatients.length : 0;
+  const totalPatients = Array.isArray(filteredPatients)
+    ? filteredPatients.length
+    : 0;
   const partoFinalizado = Array.isArray(filteredPatients)
     ? filteredPatients.filter((p) => p?.status === "PARTO_FINALIZADO").length
     : 0;
@@ -70,26 +73,39 @@ export default function Dashboard() {
       <div className="w-full h-screen overflow-hidden pt-20">
         <Header />
         <main className="w-full h-screen ">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 px-6">
-            <StatCard
-              title="Total de Pacientes"
-              value={loadingProfile || loadingPatients ? "--" : totalPatients}
-              subtitle={patientsError ? "Erro ao carregar" : ""}
-              Icon={Users}
-            />
-            <StatCard
-              title="Partos Finalizados"
-              value={loadingProfile || loadingPatients ? "--" : partoFinalizado}
-              subtitle={patientsError ? "Erro ao carregar" : ""}
-              Icon={Clock}
-            />
-            <StatCard
-              title="Gestantes Ativas"
-              value={loadingProfile || loadingPatients ? "--" : gestantesAtivas}
-              subtitle={patientsError ? "Erro ao carregar" : ""}
-              Icon={Activity}
-            />
-          </div>
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={`stats-${selectedMonth}`}
+              className="grid grid-cols-1 md:grid-cols-3 gap-4 px-6"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
+            >
+              <StatCard
+                title="Total de Pacientes"
+                value={loadingProfile || loadingPatients ? "--" : totalPatients}
+                subtitle={patientsError ? "Erro ao carregar" : ""}
+                Icon={Users}
+              />
+              <StatCard
+                title="Partos Finalizados"
+                value={
+                  loadingProfile || loadingPatients ? "--" : partoFinalizado
+                }
+                subtitle={patientsError ? "Erro ao carregar" : ""}
+                Icon={Clock}
+              />
+              <StatCard
+                title="Gestantes Ativas"
+                value={
+                  loadingProfile || loadingPatients ? "--" : gestantesAtivas
+                }
+                subtitle={patientsError ? "Erro ao carregar" : ""}
+                Icon={Activity}
+              />
+            </motion.div>
+          </AnimatePresence>
           <div className="flex items-center gap-3 p-6">
             <Button
               onClick={handleViewPatients}
@@ -119,38 +135,62 @@ export default function Dashboard() {
                 variant="outline"
               >
                 <CalendarDays size={18} />
-                {selectedMonth === "all" ? "Todos os meses" : `Mês: ${new Date(2020, Number(selectedMonth) - 1, 1).toLocaleString('pt-BR', { month: 'long' })}`}
+                <AnimatePresence mode="wait">
+                  <motion.span
+                    key={`label-${selectedMonth}`}
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.15, ease: "easeOut" }}
+                  >
+                    {selectedMonth === "all"
+                      ? "Todos os meses"
+                      : `Mês: ${new Date(
+                          2020,
+                          Number(selectedMonth) - 1,
+                          1
+                        ).toLocaleString("pt-BR", { month: "long" })}`}
+                  </motion.span>
+                </AnimatePresence>
               </Button>
-              {showMonthMenu && (
-                <div className="absolute z-50 mt-2 bg-white border border-[#e5e7eb] rounded-md shadow-lg p-2 min-w-[180px]">
-                  {[
-                    { value: "all", label: "Todos os meses" },
-                    { value: "1", label: "Janeiro" },
-                    { value: "2", label: "Fevereiro" },
-                    { value: "3", label: "Março" },
-                    { value: "4", label: "Abril" },
-                    { value: "5", label: "Maio" },
-                    { value: "6", label: "Junho" },
-                    { value: "7", label: "Julho" },
-                    { value: "8", label: "Agosto" },
-                    { value: "9", label: "Setembro" },
-                    { value: "10", label: "Outubro" },
-                    { value: "11", label: "Novembro" },
-                    { value: "12", label: "Dezembro" },
-                  ].map((m) => (
-                    <button
-                      key={m.value}
-                      className="block w-full text-left px-3 py-1.5 rounded hover:bg-[#f8fafc] text-[#2f4a64]"
-                      onClick={() => {
-                        setSelectedMonth(m.value);
-                        setShowMonthMenu(false);
-                      }}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
-              )}
+              <AnimatePresence>
+                {showMonthMenu && (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.98, y: 4 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.98, y: -4 }}
+                    transition={{ duration: 0.15, ease: "easeOut" }}
+                    className="absolute z-50 mt-2 bg-white border border-[#e5e7eb] rounded-md shadow-lg p-2 min-w-[180px]"
+                  >
+                    {[
+                      { value: "all", label: "Todos os meses" },
+                      { value: "1", label: "Janeiro" },
+                      { value: "2", label: "Fevereiro" },
+                      { value: "3", label: "Março" },
+                      { value: "4", label: "Abril" },
+                      { value: "5", label: "Maio" },
+                      { value: "6", label: "Junho" },
+                      { value: "7", label: "Julho" },
+                      { value: "8", label: "Agosto" },
+                      { value: "9", label: "Setembro" },
+                      { value: "10", label: "Outubro" },
+                      { value: "11", label: "Novembro" },
+                      { value: "12", label: "Dezembro" },
+                    ].map((m) => (
+                      <button
+                        key={m.value}
+                        className="block w-full text-left px-3 py-1.5 rounded hover:bg-[#f8fafc] text-[#2f4a64]"
+                        onClick={() => {
+                          setSelectedMonth(m.value);
+                          setShowMonthMenu(false);
+                        }}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
             <Button
               onClick={() => router.push("/patients/register")}
