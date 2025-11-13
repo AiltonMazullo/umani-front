@@ -1,5 +1,5 @@
 "use client";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Header from "@/components/features/header";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
@@ -9,30 +9,50 @@ import {
   Users,
   Clock,
   Activity,
+  CalendarDays,
 } from "lucide-react";
 import StatCard from "@/components/ui/stat-card";
-import TableComponent from "@/components/features/table";
+import SheetComponent from "@/components/features/sheet";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import { useMyProfile } from "@/hooks/useDoctors";
 import { usePatientsList } from "@/hooks/usePatients";
 
 export default function Dashboard() {
   const [isLoading, setIsLoading] = useState(false);
+  const [selectedMonth, setSelectedMonth] = useState("all"); // "all" ou 1..12
+  const [showMonthMenu, setShowMonthMenu] = useState(false);
   const { data: myProfile, loading: loadingProfile } = useMyProfile();
   // Quando não há perfil carregado ainda, não passar filtros (undefined) para manter objeto estável no hook
-  const filters = myProfile?.id ? { obstetraPrincipalId: myProfile.id } : undefined;
+  const filters = myProfile?.id
+    ? { obstetraPrincipalId: myProfile.id }
+    : undefined;
   const {
     data: patients,
     loading: loadingPatients,
     error: patientsError,
   } = usePatientsList(filters);
 
-  const totalPatients = Array.isArray(patients) ? patients.length : 0;
-  const partoFinalizado = Array.isArray(patients)
-    ? patients.filter((p) => p?.status === "PARTO_FINALIZADO").length
+  const filteredPatients = useMemo(() => {
+    if (!Array.isArray(patients)) return [];
+    if (!selectedMonth || selectedMonth === "all") return patients;
+    return patients.filter((p) => {
+      const dateStr = p?.ultimaConsulta || p?.dataParto || p?.dpp || "";
+      if (!dateStr) return false;
+      const s = String(dateStr);
+      const iso = s.length >= 10 ? s.slice(0, 10) : s;
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return false;
+      const m = d.getMonth() + 1; // 1..12
+      return m === Number(selectedMonth);
+    });
+  }, [patients, selectedMonth]);
+
+  const totalPatients = Array.isArray(filteredPatients) ? filteredPatients.length : 0;
+  const partoFinalizado = Array.isArray(filteredPatients)
+    ? filteredPatients.filter((p) => p?.status === "PARTO_FINALIZADO").length
     : 0;
-  const gestantesAtivas = Array.isArray(patients)
-    ? patients.filter((p) => p?.status === "ATIVO").length
+  const gestantesAtivas = Array.isArray(filteredPatients)
+    ? filteredPatients.filter((p) => p?.status === "ATIVO").length
     : 0;
 
   const handleViewPatients = () => {
@@ -91,6 +111,47 @@ export default function Dashboard() {
                 </div>
               ) : null}
             </Button>
+            {/* Filtro de mês como botão com dropdown */}
+            <div className="relative">
+              <Button
+                onClick={() => setShowMonthMenu((v) => !v)}
+                className="cursor-pointer inline-flex items-center gap-2 bg-white text-[#2f4a64] px-4 py-2 border border-[#e5e7eb] shadow-sm hover:border-[#cfd8e3]"
+                variant="outline"
+              >
+                <CalendarDays size={18} />
+                {selectedMonth === "all" ? "Todos os meses" : `Mês: ${new Date(2020, Number(selectedMonth) - 1, 1).toLocaleString('pt-BR', { month: 'long' })}`}
+              </Button>
+              {showMonthMenu && (
+                <div className="absolute z-50 mt-2 bg-white border border-[#e5e7eb] rounded-md shadow-lg p-2 min-w-[180px]">
+                  {[
+                    { value: "all", label: "Todos os meses" },
+                    { value: "1", label: "Janeiro" },
+                    { value: "2", label: "Fevereiro" },
+                    { value: "3", label: "Março" },
+                    { value: "4", label: "Abril" },
+                    { value: "5", label: "Maio" },
+                    { value: "6", label: "Junho" },
+                    { value: "7", label: "Julho" },
+                    { value: "8", label: "Agosto" },
+                    { value: "9", label: "Setembro" },
+                    { value: "10", label: "Outubro" },
+                    { value: "11", label: "Novembro" },
+                    { value: "12", label: "Dezembro" },
+                  ].map((m) => (
+                    <button
+                      key={m.value}
+                      className="block w-full text-left px-3 py-1.5 rounded hover:bg-[#f8fafc] text-[#2f4a64]"
+                      onClick={() => {
+                        setSelectedMonth(m.value);
+                        setShowMonthMenu(false);
+                      }}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <Button
               onClick={() => router.push("/patients/register")}
               className="cursor-pointer inline-flex items-center gap-2 bg-white text-[#2f4a64] px-4 py-2 border border-[#e5e7eb] shadow-sm hover:border-[#cfd8e3]"
@@ -100,7 +161,13 @@ export default function Dashboard() {
               Nova Paciente
             </Button>
           </div>
-          <TableComponent />
+          <SheetComponent
+            filters={
+              myProfile?.id
+                ? { obstetraPrincipalId: myProfile.id, month: selectedMonth }
+                : { month: selectedMonth }
+            }
+          />
         </main>
       </div>
     </ProtectedRoute>

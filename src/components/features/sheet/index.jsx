@@ -25,11 +25,39 @@ import {
 import { Input } from "@/components/ui/input";
 import { usePatientsList } from "@/hooks/usePatients";
 
-export default function SheetComponent() {
+export default function SheetComponent({
+  filters: externalFilters = undefined,
+}) {
   const [selected, setSelected] = useState(null);
   const [search, setSearch] = useState("");
-  const { data: patients, loading, error, refetch } = usePatientsList();
+  const {
+    data: patients,
+    loading,
+    error,
+    refetch,
+  } = usePatientsList(externalFilters);
   const router = useRouter();
+
+  // Aplica filtro de mês no lado do cliente se presente em externalFilters
+  const displayPatients = Array.isArray(patients)
+    ? patients.filter((p) => {
+        // filtro por nome já é feito via refetch, mas mantemos a verificação local por segurança
+        const matchesSearch = search
+          ? (p?.nome || "").toLowerCase().includes(search.toLowerCase())
+          : true;
+        // filtro de mês baseado em ultimaConsulta (ISO ou string com data)
+        const monthFilter = externalFilters?.month;
+        if (!monthFilter || monthFilter === "all") return matchesSearch;
+        const dateStr = p?.ultimaConsulta || p?.dataParto || p?.dpp || "";
+        if (!dateStr) return false;
+        const s = String(dateStr);
+        const iso = s.length >= 10 ? s.slice(0, 10) : s;
+        const d = new Date(iso);
+        if (isNaN(d.getTime())) return false;
+        const m = d.getMonth() + 1; // 1..12
+        return matchesSearch && m === Number(monthFilter);
+      })
+    : [];
 
   return (
     <Sheet>
@@ -78,16 +106,16 @@ export default function SheetComponent() {
             )}
             {!loading &&
               !error &&
-              Array.isArray(patients) &&
-              patients.length === 0 && (
+              Array.isArray(displayPatients) &&
+              displayPatients.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={5}>Nenhum paciente encontrado</TableCell>
                 </TableRow>
               )}
             {!loading &&
               !error &&
-              Array.isArray(patients) &&
-              patients.map((p, i) => (
+              Array.isArray(displayPatients) &&
+              displayPatients.map((p, i) => (
                 <SheetTrigger asChild key={p?.id ?? `row-${i}`}>
                   <TableRow
                     key={p?.id ? `${p.id}-${i}` : `row-${i}`}
@@ -310,7 +338,7 @@ export default function SheetComponent() {
               </SheetClose>
               <Button
                 variant="ghost"
-                className="cursor-pointer ml-2"
+                className="cursor-pointer inline-flex items-center justify-center rounded-md border border-[#e5e7eb] px-4 py-2 text-sm font-medium hover:bg-[#f8fafc]"
                 onClick={() =>
                   selected?.id && router.push(`/patients/${selected.id}`)
                 }
