@@ -38,24 +38,28 @@ export default function SheetComponent({
   } = usePatientsList(externalFilters);
   const router = useRouter();
 
-  // Aplica filtro de mês no lado do cliente se presente em externalFilters
+  // Aplica filtro de mês e ano no lado do cliente se presente em externalFilters
   const displayPatients = Array.isArray(patients)
     ? patients.filter((p) => {
         // filtro por nome já é feito via refetch, mas mantemos a verificação local por segurança
         const matchesSearch = search
           ? (p?.nome || "").toLowerCase().includes(search.toLowerCase())
           : true;
-        // filtro de mês baseado em ultimaConsulta (ISO ou string com data)
+        // filtro de mês e ano baseado em ultimaConsulta (ISO ou string com data)
         const monthFilter = externalFilters?.month;
-        if (!monthFilter || monthFilter === "all") return matchesSearch;
+        const yearFilter = externalFilters?.year;
         const dateStr = p?.ultimaConsulta || p?.dataParto || p?.dpp || "";
-        if (!dateStr) return false;
+        if (!dateStr && (monthFilter !== "all" || yearFilter !== "all")) return false;
+        if (monthFilter === "all" && yearFilter === "all") return matchesSearch;
         const s = String(dateStr);
         const iso = s.length >= 10 ? s.slice(0, 10) : s;
         const d = new Date(iso);
         if (isNaN(d.getTime())) return false;
         const m = d.getMonth() + 1; // 1..12
-        return matchesSearch && m === Number(monthFilter);
+        const y = d.getFullYear();
+        const matchesMonth = !monthFilter || monthFilter === "all" || m === Number(monthFilter);
+        const matchesYear = !yearFilter || yearFilter === "all" || y === Number(yearFilter);
+        return matchesSearch && matchesMonth && matchesYear;
       })
     : [];
 
@@ -88,7 +92,7 @@ export default function SheetComponent({
               <TableHead>Idade</TableHead>
               <TableHead>Paridade</TableHead>
               <TableHead>Status</TableHead>
-              <TableHead>Última Consulta</TableHead>
+              <TableHead>Data Provável do Parto </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -140,7 +144,7 @@ export default function SheetComponent({
                         {p?.status ?? "-"}
                       </span>
                     </TableCell>
-                    <TableCell>{p?.ultimaConsulta ?? "-"}</TableCell>
+                    <TableCell>{p?.dpp ?? "-"}</TableCell>
                   </TableRow>
                 </SheetTrigger>
               ))}

@@ -11,6 +11,7 @@ import {
   Clock,
   Activity,
   CalendarDays,
+  Calendar,
 } from "lucide-react";
 import StatCard from "@/components/ui/stat-card";
 import SheetComponent from "@/components/features/sheet";
@@ -21,7 +22,9 @@ import { usePatientsList } from "@/hooks/usePatients";
 export default function Dashboard() {
   const [isLoading, setIsLoading] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState("all"); // "all" ou 1..12
+  const [selectedYear, setSelectedYear] = useState("all"); // "all" ou ano específico
   const [showMonthMenu, setShowMonthMenu] = useState(false);
+  const [showYearMenu, setShowYearMenu] = useState(false);
   const { data: myProfile, loading: loadingProfile } = useMyProfile();
   // Quando não há perfil carregado ainda, não passar filtros (undefined) para manter objeto estável no hook
   const filters = myProfile?.id
@@ -35,7 +38,7 @@ export default function Dashboard() {
 
   const filteredPatients = useMemo(() => {
     if (!Array.isArray(patients)) return [];
-    if (!selectedMonth || selectedMonth === "all") return patients;
+    if (selectedMonth === "all" && selectedYear === "all") return patients;
     return patients.filter((p) => {
       const dateStr = p?.ultimaConsulta || p?.dataParto || p?.dpp || "";
       if (!dateStr) return false;
@@ -44,9 +47,12 @@ export default function Dashboard() {
       const d = new Date(iso);
       if (isNaN(d.getTime())) return false;
       const m = d.getMonth() + 1; // 1..12
-      return m === Number(selectedMonth);
+      const y = d.getFullYear();
+      const matchesMonth = selectedMonth === "all" || m === Number(selectedMonth);
+      const matchesYear = selectedYear === "all" || y === Number(selectedYear);
+      return matchesMonth && matchesYear;
     });
-  }, [patients, selectedMonth]);
+  }, [patients, selectedMonth, selectedYear]);
 
   const totalPatients = Array.isArray(filteredPatients)
     ? filteredPatients.length
@@ -75,7 +81,7 @@ export default function Dashboard() {
         <main className="w-full h-screen ">
           <AnimatePresence mode="wait">
             <motion.div
-              key={`stats-${selectedMonth}`}
+              key={`stats-${selectedMonth}-${selectedYear}`}
               className="grid grid-cols-1 md:grid-cols-3 gap-4 px-6"
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
@@ -192,6 +198,62 @@ export default function Dashboard() {
                 )}
               </AnimatePresence>
             </div>
+            {/* Filtro de ano como botão com dropdown */}
+            <div className="relative">
+              <Button
+                onClick={() => setShowYearMenu((v) => !v)}
+                className="cursor-pointer inline-flex items-center gap-2 bg-white text-[#2f4a64] px-4 py-2 border border-[#e5e7eb] shadow-sm hover:border-[#cfd8e3]"
+                variant="outline"
+              >
+                <Calendar size={18} />
+                <AnimatePresence mode="wait">
+                  <motion.span
+                    key={`label-${selectedYear}`}
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.15, ease: "easeOut" }}
+                  >
+                    {selectedYear === "all"
+                      ? "Todos os anos"
+                      : `Ano: ${selectedYear}`}
+                  </motion.span>
+                </AnimatePresence>
+              </Button>
+              <AnimatePresence>
+                {showYearMenu && (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.98, y: 4 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.98, y: -4 }}
+                    transition={{ duration: 0.15, ease: "easeOut" }}
+                    className="absolute z-50 mt-2 bg-white border border-[#e5e7eb] rounded-md shadow-lg p-2 min-w-[180px]"
+                  >
+                    {[
+                      { value: "all", label: "Todos os anos" },
+                      {value: 2030, label: "2030" },
+                      {value: 2029, label: "2029" },
+                      {value: 2028, label: "2028" },
+                      {value: 2027, label: "2027" },
+                      { value: 2026, label: "2026" },
+                      { value: "2025", label: "2025" },
+                    
+                    ].map((y) => (
+                      <button
+                        key={y.value}
+                        className="block w-full text-left px-3 py-1.5 rounded hover:bg-[#f8fafc] text-[#2f4a64]"
+                        onClick={() => {
+                          setSelectedYear(y.value);
+                          setShowYearMenu(false);
+                        }}
+                      >
+                        {y.label}
+                      </button>
+                    ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
             <Button
               onClick={() => router.push("/patients/register")}
               className="cursor-pointer inline-flex items-center gap-2 bg-white text-[#2f4a64] px-4 py-2 border border-[#e5e7eb] shadow-sm hover:border-[#cfd8e3]"
@@ -204,8 +266,8 @@ export default function Dashboard() {
           <SheetComponent
             filters={
               myProfile?.id
-                ? { obstetraPrincipalId: myProfile.id, month: selectedMonth }
-                : { month: selectedMonth }
+                ? { obstetraPrincipalId: myProfile.id, month: selectedMonth, year: selectedYear }
+                : { month: selectedMonth, year: selectedYear }
             }
           />
         </main>
