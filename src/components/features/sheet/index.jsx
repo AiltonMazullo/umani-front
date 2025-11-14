@@ -153,7 +153,7 @@ export default function SheetComponent({
                     <TableCell>{p?.dpp ?? "-"}</TableCell>
                     {isAdmin && (
                       <TableCell className="text-[#2f4a64]">
-                        {p?.obstetraPrincipal?.nome ?? p?.obstetraPrincipalNome ?? "-"}
+                        {p?.obstetraPrincipal?.username ?? p?.obstetraPrincipalNome ?? "-"}
                       </TableCell>
                     )}
                   </TableRow>
