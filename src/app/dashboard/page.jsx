@@ -36,20 +36,35 @@ export default function Dashboard() {
     error: patientsError,
   } = usePatientsList(filters);
 
+  const getPatientDate = (p) => {
+    const date = p?.ultimaConsulta || p?.dataParto || p?.dpp || null;
+
+    if (!date) return null;
+
+    const iso = String(date).slice(0, 10);
+    const parsed = new Date(iso);
+
+    return isNaN(parsed.getTime()) ? null : parsed;
+  };
+
   const filteredPatients = useMemo(() => {
     if (!Array.isArray(patients)) return [];
-    if (selectedMonth === "all" && selectedYear === "all") return patients;
+
+    const noMonthFilter = selectedMonth === "all";
+    const noYearFilter = selectedYear === "all";
+
+    if (noMonthFilter && noYearFilter) return patients;
+
     return patients.filter((p) => {
-      const dateStr = p?.ultimaConsulta || p?.dataParto || p?.dpp || "";
-      if (!dateStr) return false;
-      const s = String(dateStr);
-      const iso = s.length >= 10 ? s.slice(0, 10) : s;
-      const d = new Date(iso);
-      if (isNaN(d.getTime())) return false;
-      const m = d.getMonth() + 1; // 1..12
-      const y = d.getFullYear();
-      const matchesMonth = selectedMonth === "all" || m === Number(selectedMonth);
-      const matchesYear = selectedYear === "all" || y === Number(selectedYear);
+      const date = getPatientDate(p);
+      if (!date) return false;
+
+      const m = date.getMonth() + 1;
+      const y = date.getFullYear();
+
+      const matchesMonth = noMonthFilter || m === Number(selectedMonth);
+      const matchesYear = noYearFilter || y === Number(selectedYear);
+
       return matchesMonth && matchesYear;
     });
   }, [patients, selectedMonth, selectedYear]);
@@ -189,7 +204,11 @@ export default function Dashboard() {
                         initial={{ opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -6 }}
-                        transition={{ duration: 0.12, ease: "easeOut", delay: 0.01 * idx }}
+                        transition={{
+                          duration: 0.12,
+                          ease: "easeOut",
+                          delay: 0.01 * idx,
+                        }}
                         onClick={() => {
                           setSelectedMonth(m.value);
                           setShowMonthMenu(false);
@@ -235,13 +254,12 @@ export default function Dashboard() {
                   >
                     {[
                       { value: "all", label: "Todos os anos" },
-                      {value: 2030, label: "2030" },
-                      {value: 2029, label: "2029" },
-                      {value: 2028, label: "2028" },
-                      {value: 2027, label: "2027" },
+                      { value: 2030, label: "2030" },
+                      { value: 2029, label: "2029" },
+                      { value: 2028, label: "2028" },
+                      { value: 2027, label: "2027" },
                       { value: 2026, label: "2026" },
                       { value: "2025", label: "2025" },
-                    
                     ].map((y, idx) => (
                       <motion.button
                         key={y.value}
@@ -249,7 +267,11 @@ export default function Dashboard() {
                         initial={{ opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -6 }}
-                        transition={{ duration: 0.12, ease: "easeOut", delay: 0.01 * idx }}
+                        transition={{
+                          duration: 0.12,
+                          ease: "easeOut",
+                          delay: 0.01 * idx,
+                        }}
                         onClick={() => {
                           setSelectedYear(y.value);
                           setShowYearMenu(false);
@@ -274,7 +296,11 @@ export default function Dashboard() {
           <SheetComponent
             filters={
               myProfile?.id
-                ? { obstetraPrincipalId: myProfile.id, month: selectedMonth, year: selectedYear }
+                ? {
+                    obstetraPrincipalId: myProfile.id,
+                    month: selectedMonth,
+                    year: selectedYear,
+                  }
                 : { month: selectedMonth, year: selectedYear }
             }
           />

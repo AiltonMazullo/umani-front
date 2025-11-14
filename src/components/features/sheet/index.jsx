@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { usePatientsList } from "@/hooks/usePatients";
-import { useMyProfile } from "@/hooks/useDoctors";
+import { useMyProfile, useDoctorsList } from "@/hooks/useDoctors";
 
 export default function SheetComponent({
   filters: externalFilters = undefined,
@@ -38,23 +38,73 @@ export default function SheetComponent({
     refetch,
   } = usePatientsList(externalFilters);
   const { data: myProfile } = useMyProfile();
-  const router = useRouter();
+  const { data: doctors } = useDoctorsList();
+  const doctorById = React.useMemo(() => {
+    const map = new Map();
+    if (Array.isArray(doctors)) {
+      for (const d of doctors) {
+        if (d?.id) map.set(d.id, d);
+      }
+    }
+    return map;
+  }, [doctors]);
+
+  const formatDoctorLabel = (doc) => {
+    if (!doc) return "";
+    const parts = [];
+    if (doc?.nome) parts.push(String(doc.nome));
+    if (doc?.username) parts.push(String(doc.username));
+    const joined = parts.join(", ");
+    return joined || String(doc?.id || "");
+  };
   
+  const getPrincipalLabel = (params) => {
+    if (!params) return "-";
+
+    const direct = params?.obstetraPrincipal;
+    if (direct && (direct?.nome || direct?.username)) {
+      const label = formatDoctorLabel(direct);
+      if (label) return label;
+    }
+  
+    const principalId =
+      params?.obstetraPrincipalId ??
+      params?.principalId ??
+      (typeof direct?.id !== "undefined" ? direct.id : undefined);
+    if (principalId) {
+      const doc = doctorById.get(principalId);
+      const label = formatDoctorLabel(doc);
+      if (label) return label;
+    }
+    const nameStr = params?.obstetraPrincipalNome;
+    if (typeof nameStr === "string" && nameStr.trim().length > 0) {
+      return nameStr;
+    }
+    const userStr = params?.obstetraPrincipalUsername;
+    if (typeof userStr === "string" && userStr.trim().length > 0) {
+      return userStr;
+    }
+    return "-";
+  };
+  const router = useRouter();
+
   // Verifica se o usuário é ADMIN
   const isAdmin = myProfile?.role === "ADMIN";
 
   // Aplica filtro de mês e ano no lado do cliente se presente em externalFilters
   const displayPatients = Array.isArray(patients)
-    ? patients.filter((p) => {
+    ? patients.filter((params) => {
         // filtro por nome já é feito via refetch, mas mantemos a verificação local por segurança
         const matchesSearch = search
-          ? (p?.nome || "").toLowerCase().includes(search.toLowerCase())
+          ? (params?.nome || "").toLowerCase().includes(search.toLowerCase())
           : true;
         // filtro de mês e ano baseado em ultimaConsulta (ISO ou string com data)
         const monthFilter = externalFilters?.month;
         const yearFilter = externalFilters?.year;
-        const dateStr = p?.ultimaConsulta || p?.dataParto || p?.dpp || "";
-        if (!dateStr && (monthFilter !== "all" || yearFilter !== "all")) return false;
+        const dateStr =
+          params?.ultimaConsulta || params?.dataParto || params?.dpp || "";
+        if (!dateStr && (monthFilter !== "all" || yearFilter !== "all"))
+          return false;
         if (monthFilter === "all" && yearFilter === "all") return matchesSearch;
         const s = String(dateStr);
         const iso = s.length >= 10 ? s.slice(0, 10) : s;
@@ -62,8 +112,10 @@ export default function SheetComponent({
         if (isNaN(d.getTime())) return false;
         const m = d.getMonth() + 1; // 1..12
         const y = d.getFullYear();
-        const matchesMonth = !monthFilter || monthFilter === "all" || m === Number(monthFilter);
-        const matchesYear = !yearFilter || yearFilter === "all" || y === Number(yearFilter);
+        const matchesMonth =
+          !monthFilter || monthFilter === "all" || m === Number(monthFilter);
+        const matchesYear =
+          !yearFilter || yearFilter === "all" || y === Number(yearFilter);
         return matchesSearch && matchesMonth && matchesYear;
       })
     : [];
@@ -98,18 +150,18 @@ export default function SheetComponent({
               <TableHead>Paridade</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Data Provável do Parto </TableHead>
-              {isAdmin && <TableHead>Obstetra Principal</TableHead>}
+              <TableHead>Obstetra Principal</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading && (
               <TableRow>
-                <TableCell colSpan={isAdmin ? 6 : 5}>Carregando...</TableCell>
+                <TableCell colSpan={7}>Carregando...</TableCell>
               </TableRow>
             )}
             {error && !loading && (
               <TableRow>
-                <TableCell colSpan={isAdmin ? 6 : 5} className="text-red-600">
+                <TableCell colSpan={7} className="text-red-600">
                   Erro ao carregar pacientes
                 </TableCell>
               </TableRow>
@@ -119,43 +171,41 @@ export default function SheetComponent({
               Array.isArray(displayPatients) &&
               displayPatients.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={isAdmin ? 6 : 5}>Nenhum paciente encontrado</TableCell>
+                  <TableCell colSpan={7}>
+                    Nenhum paciente encontrado
+                  </TableCell>
                 </TableRow>
               )}
             {!loading &&
               !error &&
               Array.isArray(displayPatients) &&
-              displayPatients.map((p, i) => (
-                <SheetTrigger asChild key={p?.id ?? `row-${i}`}>
+              displayPatients.map((params, i) => (
+                <SheetTrigger asChild key={params?.id ?? `row-${i}`}>
                   <TableRow
-                    key={p?.id ? `${p.id}-${i}` : `row-${i}`}
-                    onClick={() => setSelected(p)}
+                    key={params?.id ? `${params.id}-${i}` : `row-${i}`}
+                    onClick={() => setSelected(params)}
                     className="cursor-pointer hover:bg-[#f8fafc] transition-all duration-200 animate-in fade-in-0 slide-in-from-bottom-1"
                   >
                     <TableCell className="text-[#2f4a64]">
-                      {p?.nome ?? "-"}
+                      {params?.nome ?? "-"}
                     </TableCell>
-                    <TableCell key={`${p?.id ?? i}-idade`}>
-                      {p?.idade ?? "-"}
+                    <TableCell key={`${params?.id ?? i}-idade`}>
+                      {params?.idade ?? "-"}
                     </TableCell>
-                    <TableCell>{p?.paridade ?? "-"}</TableCell>
+                    <TableCell>{params?.paridade ?? "-"}</TableCell>
                     <TableCell>
                       <span
                         className={`inline-flex items-center rounded-full px-2 py-1 text-xs border ${
-                          p?.status === "ATIVO"
+                          params?.status === "ATIVO"
                             ? "bg-[#cfe1d6] text-[#2f4a64]"
                             : "bg-[#e4d2c7] text-[#2f4a64]"
                         }`}
                       >
-                        {p?.status ?? "-"}
+                        {params?.status ?? "-"}
                       </span>
                     </TableCell>
-                    <TableCell>{p?.dpp ?? "-"}</TableCell>
-                    {isAdmin && (
-                      <TableCell className="text-[#2f4a64]">
-                        {p?.obstetraPrincipal?.username ?? p?.obstetraPrincipalNome ?? "-"}
-                      </TableCell>
-                    )}
+                    <TableCell>{params?.dpp ?? "-"}</TableCell>
+                    <TableCell className="text-[#2f4a64]">{getPrincipalLabel(params)}</TableCell>
                   </TableRow>
                 </SheetTrigger>
               ))}
@@ -290,10 +340,39 @@ export default function SheetComponent({
                   <div className="flex-1 border-b pb-3">
                     <div className="text-xs text-[#64748b]">Obstetras</div>
                     <div className="text-sm font-medium text-[#2f4a64]">
-                      {Array.isArray(selected.principalId) &&
-                      selected.obstetrasIds.length > 0
-                        ? selected.obstetrasIds.join(", ")
-                        : "-"}
+                      {(() => {
+                        const principalText = getPrincipalLabel(selected);
+                        const principalId =
+                          selected?.obstetraPrincipalId ??
+                          selected?.principalId ??
+                          (selected?.obstetraPrincipal?.id ?? undefined);
+
+                        const teamIds = Array.isArray(selected?.obstetrasIds)
+                          ? selected.obstetrasIds
+                          : [];
+                        const filteredIds = principalId
+                          ? teamIds.filter((id) => id !== principalId)
+                          : teamIds;
+
+                        const teamText =
+                          filteredIds.length > 0
+                            ? filteredIds
+                                .map((id) => {
+                                  const doc = doctorById.get(id);
+                                  return (
+                                    formatDoctorLabel(doc) || String(id)
+                                  );
+                                })
+                                .join(", ")
+                            : "";
+
+                        const parts = [];
+                        if (principalText && principalText !== "-")
+                          parts.push(`${principalText}`);
+                        if (teamText) parts.push(`Equipe: ${teamText}`);
+
+                        return parts.length > 0 ? parts.join(" | ") : "-";
+                      })()}
                     </div>
                   </div>
                   <div className="flex-1 border-b pb-3">

@@ -37,30 +37,29 @@ export default function Option({ initialData = null, mode = "create" }) {
     normalizeStatus(initialData?.status) || ""
   );
   const [principalId, setPrincipalId] = useState(
-    initialData?.obstetraPrincipalId || ""
+    initialData?.obstetraPrincipalId
+      ? String(initialData.obstetraPrincipalId)
+      : ""
   );
   const router = useRouter();
   const { createPatient, updatePatient } = usePatientsContext();
   const { data: myProfile } = useMyProfile();
   const { data: doctors, loading: doctorsLoading } = useDoctorsList();
 
-  // Define a obstetra principal padrão como a médica logada
   useEffect(() => {
-    // Atualiza status/principal ao carregar initialData
-    if (initialData?.status && !status)
+    if (initialData?.status && !status) {
       setStatus(normalizeStatus(initialData.status));
-    if (initialData?.obstetraPrincipalId && !principalId) {
-      setPrincipalId(initialData.obstetraPrincipalId);
-    } else if (myProfile?.id && !principalId) {
-      setPrincipalId(myProfile.id);
     }
-  }, [initialData, myProfile?.id]);
+    if (!principalId) {
+      const existingPrincipalId =
+        initialData?.obstetraPrincipalId || initialData?.obstetraPrincipal?.id;
+      if (existingPrincipalId) setPrincipalId(String(existingPrincipalId));
+    }
+  }, [initialData, status, principalId]);
 
   const getDateString = (v) => {
     if (!v) return undefined;
-    // Inputs type="date" já fornecem YYYY-MM-DD; garantimos trimming
     const s = String(v).trim();
-    // Opcionalmente validar padrão simples
     if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
     return s;
   };
@@ -74,31 +73,71 @@ export default function Option({ initialData = null, mode = "create" }) {
 
   const formatDoctorLabel = (doc) => {
     if (!doc) return "";
-    const parts = [];
-    if (doc?.nome) parts.push(String(doc.nome));
-    if (doc?.username) parts.push(String(doc.username));
-    const joined = parts.join(", ");
-    return joined || String(doc?.id || "");
+    const nome = doc?.nome ? String(doc.nome).trim() : "";
+    const username = doc?.username ? String(doc.username).trim() : "";
+    // Evita duplicar quando nome === username (ex.: ADMIN)
+    if (nome) return nome;
+    if (username) return username;
+    return String(doc?.id || "");
   };
 
-  // Lista de médicas única (sem duplicadas) e sem repetir a médica logada
   const uniqueDoctors = useMemo(() => {
-    const list = Array.isArray(doctors) ? doctors : [];
-    const seen = new Set();
-    const result = [];
-    for (const d of list) {
-      const id = d?.id;
-      if (!id) continue;
-      if (seen.has(id)) continue;
-      seen.add(id);
-      if (myProfile?.id && id === myProfile.id) continue; // evita duplicar com a opção "Você"
-      result.push(d);
-    }
-    return result;
+    if (!Array.isArray(doctors)) return [];
+
+    return doctors
+      .filter((d) => d?.id) // remove sem id
+      .filter((d) => d.id !== myProfile?.id) // remove médica logada
+      .filter(
+        (doctor, index, self) =>
+          index === self.findIndex((d) => d.id === doctor.id)
+      ); // remove duplicados
   }, [doctors, myProfile?.id]);
 
-  // Backend espera comorbidades como STRING (ver rotas_e_json.txt),
-  // e em PARTO_FINALIZADO alguns campos aceitam lista (obstetrasIds)
+  // Resolve rótulo inicial da obstetra principal para exibir no placeholder
+  const initialPrincipalLabel = useMemo(() => {
+    const direct = initialData?.obstetraPrincipal;
+    if (direct && (direct?.nome || direct?.username)) {
+      return formatDoctorLabel(direct);
+    }
+    const id =
+      initialData?.obstetraPrincipalId || initialData?.obstetraPrincipal?.id;
+    if (id && Array.isArray(doctors)) {
+      const doc = doctors.find((d) => String(d?.id) === String(id));
+      if (doc) return formatDoctorLabel(doc);
+    }
+    const nameStr = initialData?.obstetraPrincipalNome;
+    if (typeof nameStr === "string" && nameStr.trim()) return nameStr;
+    const userStr = initialData?.obstetraPrincipalUsername;
+    if (typeof userStr === "string" && userStr.trim()) return userStr;
+    return undefined;
+  }, [initialData, doctors]);
+
+  // Garante que a obstetra atual apareça na lista, mesmo se não vier de useDoctorsList
+  const currentPrincipal = useMemo(() => {
+    const id =
+      principalId ||
+      initialData?.obstetraPrincipalId ||
+      initialData?.obstetraPrincipal?.id;
+    if (!id) return null;
+    // Se já existe nos doctors, retorna esse
+    const fromList = Array.isArray(doctors)
+      ? doctors.find((d) => String(d?.id) === String(id))
+      : null;
+    if (fromList) return fromList;
+    // Fallback construído a partir dos dados do paciente
+    return {
+      id: String(id),
+      nome:
+        initialData?.obstetraPrincipal?.nome ||
+        initialData?.obstetraPrincipalNome ||
+        undefined,
+      username:
+        initialData?.obstetraPrincipal?.username ||
+        initialData?.obstetraPrincipalUsername ||
+        undefined,
+    };
+  }, [principalId, initialData, doctors]);
+
   const toCsvArray = (v) => {
     if (!v) return [];
     return String(v)
@@ -123,7 +162,11 @@ export default function Option({ initialData = null, mode = "create" }) {
         nome: fd.get("nome")?.toString().trim() || "",
         idade: fd.get("idade")?.toString().trim() || "",
         paridade: fd.get("paridade")?.toString().trim() || "",
-        obstetraPrincipalId: principalId || myProfile?.id || "",
+        obstetraPrincipalId:
+          principalId ||
+          initialData?.obstetraPrincipalId ||
+          initialData?.obstetraPrincipal?.id ||
+          "",
         dpp: getDateString(fd.get("dpp")),
         contratoEntregue: Boolean(fd.get("contratoEntregue")),
         contratoAssinado: Boolean(fd.get("contratoAssinado")),
@@ -301,21 +344,40 @@ export default function Option({ initialData = null, mode = "create" }) {
                 disabled={doctorsLoading}
               >
                 <SelectTrigger id="obstetraPrincipalId" className="w-full">
-                  <SelectValue placeholder="Selecione a obstetra" />
+                  <SelectValue
+                    placeholder={initialPrincipalLabel || "Selecione a obstetra"}
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
                     <SelectLabel>Obstetras</SelectLabel>
+                    {/* Garante que a obstetra cadastrada apareça na lista */}
+                    {currentPrincipal &&
+                      String(currentPrincipal?.id) !== String(myProfile?.id) &&
+                      !uniqueDoctors.some(
+                        (d) => String(d?.id) === String(currentPrincipal?.id)
+                      ) && (
+                        <SelectItem
+                          key={`current-${currentPrincipal.id}`}
+                          value={String(currentPrincipal.id)}
+                        >
+                          {formatDoctorLabel(currentPrincipal) ||
+                            String(currentPrincipal.id)}
+                        </SelectItem>
+                      )}
                     {myProfile?.id && (
                       <SelectItem
                         key={`self-${myProfile.id}`}
-                        value={myProfile.id}
+                        value={String(myProfile.id)}
                       >
                         {formatDoctorLabel(myProfile) || "Você"}
                       </SelectItem>
                     )}
                     {uniqueDoctors.map((doc) => (
-                      <SelectItem key={`doc-${doc?.id}`} value={doc?.id}>
+                      <SelectItem
+                        key={`doc-${doc?.id}`}
+                        value={String(doc?.id)}
+                      >
                         {formatDoctorLabel(doc)}
                       </SelectItem>
                     ))}
@@ -419,22 +481,41 @@ export default function Option({ initialData = null, mode = "create" }) {
                 disabled={doctorsLoading}
               >
                 <SelectTrigger id="obstetraPrincipalId" className="w-full">
-                  <SelectValue placeholder="Selecione a obstetra" />
+                  <SelectValue
+                    placeholder={initialPrincipalLabel || "Selecione a obstetra"}
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
                     <SelectLabel>Obstetras</SelectLabel>
-                    {/* Option "Você" como fallback */}
+                    {/* Garante que a obstetra cadastrada apareça na lista */}
+                    {currentPrincipal &&
+                      String(currentPrincipal?.id) !== String(myProfile?.id) &&
+                      !uniqueDoctors.some(
+                        (d) => String(d?.id) === String(currentPrincipal?.id)
+                      ) && (
+                        <SelectItem
+                          key={`current-${currentPrincipal.id}`}
+                          value={String(currentPrincipal.id)}
+                        >
+                          {formatDoctorLabel(currentPrincipal) ||
+                            String(currentPrincipal.id)}
+                        </SelectItem>
+                      )}
+                    {/* Option "Você" como disponível, mas não é fallback automático */}
                     {myProfile?.id && (
                       <SelectItem
                         key={`self-${myProfile.id}`}
-                        value={myProfile.id}
+                        value={String(myProfile.id)}
                       >
                         {formatDoctorLabel(myProfile) || "Você"}
                       </SelectItem>
                     )}
                     {uniqueDoctors.map((doc) => (
-                      <SelectItem key={`doc-${doc?.id}`} value={doc?.id}>
+                      <SelectItem
+                        key={`doc-${doc?.id}`}
+                        value={String(doc?.id)}
+                      >
                         {formatDoctorLabel(doc)}
                       </SelectItem>
                     ))}
