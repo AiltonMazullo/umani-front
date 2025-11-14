@@ -166,7 +166,7 @@ export default function Dashboard() {
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.98, y: -4 }}
                     transition={{ duration: 0.15, ease: "easeOut" }}
-                    className="absolute z-50 mt-2 bg-white border border-[#e5e7eb] rounded-md shadow-lg p-2 min-w-[180px]"
+                    className="absolute z-50 mt-2 bg-white border border-[#e5e7eb] rounded-md shadow-lg p-2 min-w-[200px] max-h-64 overflow-auto"
                   >
                     {[
                       { value: "all", label: "Todos os meses" },
@@ -182,17 +182,21 @@ export default function Dashboard() {
                       { value: "10", label: "Outubro" },
                       { value: "11", label: "Novembro" },
                       { value: "12", label: "Dezembro" },
-                    ].map((m) => (
-                      <button
+                    ].map((m, idx) => (
+                      <motion.button
                         key={m.value}
                         className="block w-full text-left px-3 py-1.5 rounded hover:bg-[#f8fafc] text-[#2f4a64]"
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -6 }}
+                        transition={{ duration: 0.12, ease: "easeOut", delay: 0.01 * idx }}
                         onClick={() => {
                           setSelectedMonth(m.value);
                           setShowMonthMenu(false);
                         }}
                       >
                         {m.label}
-                      </button>
+                      </motion.button>
                     ))}
                   </motion.div>
                 )}
@@ -227,7 +231,7 @@ export default function Dashboard() {
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.98, y: -4 }}
                     transition={{ duration: 0.15, ease: "easeOut" }}
-                    className="absolute z-50 mt-2 bg-white border border-[#e5e7eb] rounded-md shadow-lg p-2 min-w-[180px]"
+                    className="absolute z-50 mt-2 bg-white border border-[#e5e7eb] rounded-md shadow-lg p-2 min-w-[200px] max-h-64 overflow-auto"
                   >
                     {[
                       { value: "all", label: "Todos os anos" },
@@ -238,17 +242,21 @@ export default function Dashboard() {
                       { value: 2026, label: "2026" },
                       { value: "2025", label: "2025" },
                     
-                    ].map((y) => (
-                      <button
+                    ].map((y, idx) => (
+                      <motion.button
                         key={y.value}
                         className="block w-full text-left px-3 py-1.5 rounded hover:bg-[#f8fafc] text-[#2f4a64]"
+                        initial={{ opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -6 }}
+                        transition={{ duration: 0.12, ease: "easeOut", delay: 0.01 * idx }}
                         onClick={() => {
                           setSelectedYear(y.value);
                           setShowYearMenu(false);
                         }}
                       >
                         {y.label}
-                      </button>
+                      </motion.button>
                     ))}
                   </motion.div>
                 )}

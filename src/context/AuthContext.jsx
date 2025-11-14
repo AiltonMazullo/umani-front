@@ -1,34 +1,37 @@
 "use client";
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useState, useEffect } from "react";
 import { loginService } from "@/services/authService";
 
 const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(() => {
-    try {
-      const username = localStorage.getItem("username");
-      return username ? { username } : null;
-    } catch {
-      return null;
-    }
-  });
-  const [isAuthenticated, setIsAuthenticated] = useState(() => {
+  const [user, setUser] = useState(null);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [loading, setLoading] = useState(true); // 👈 novo estado
+
+  // 🔹 Agora o localStorage só é lido no cliente
+  useEffect(() => {
     try {
       const token = localStorage.getItem("token");
       const username = localStorage.getItem("username");
-      return Boolean(token && username);
-    } catch {
-      return false;
+
+      if (token && username) {
+        setUser({ username });
+        setIsAuthenticated(true);
+      }
+    } catch (error) {
+      console.error("Erro ao recuperar dados do localStorage:", error);
+    } finally {
+      setLoading(false);
     }
-  });
+  }, []);
 
   const login = async (usuario, senha) => {
     const data = await loginService(usuario, senha);
 
     if (data?.token) {
       localStorage.setItem("token", data.token);
-      // Resolve o username: usa o retornado pelo backend ou decodifica do JWT
+
       let resolvedUsername = data.username;
       if (!resolvedUsername) {
         try {
@@ -42,11 +45,11 @@ export const AuthProvider = ({ children }) => {
             payload?.sub || payload?.name || payload?.preferred_username || "";
         } catch {}
       }
+
       if (resolvedUsername) {
         localStorage.setItem("username", resolvedUsername);
       }
 
-      // Também grava em cookie para o proxy/middleware server-side
       try {
         document.cookie = `token=${data.token}; Path=/; SameSite=Lax`;
       } catch {}
@@ -69,11 +72,12 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated, login, logout }}>
+    <AuthContext.Provider
+      value={{ user, isAuthenticated, loading, login, logout }}
+    >
       {children}
     </AuthContext.Provider>
   );
 };
 
-export const useAuthContext = () => useContext(AuthContext);
 export const useAuth = () => useContext(AuthContext);
