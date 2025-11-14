@@ -130,7 +130,7 @@ export default function SheetComponent({
                   <TableRow
                     key={p?.id ? `${p.id}-${i}` : `row-${i}`}
                     onClick={() => setSelected(p)}
-                    className="cursor-pointer hover:bg-[#f8fafc]"
+                    className="cursor-pointer hover:bg-[#f8fafc] transition-all duration-200 animate-in fade-in-0 slide-in-from-bottom-1"
                   >
                     <TableCell className="text-[#2f4a64]">
                       {p?.nome ?? "-"}
