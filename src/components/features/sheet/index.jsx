@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { usePatientsList } from "@/hooks/usePatients";
+import { useMyProfile } from "@/hooks/useDoctors";
 
 export default function SheetComponent({
   filters: externalFilters = undefined,
@@ -36,7 +37,11 @@ export default function SheetComponent({
     error,
     refetch,
   } = usePatientsList(externalFilters);
+  const { data: myProfile } = useMyProfile();
   const router = useRouter();
+  
+  // Verifica se o usuário é ADMIN
+  const isAdmin = myProfile?.role === "ADMIN";
 
   // Aplica filtro de mês e ano no lado do cliente se presente em externalFilters
   const displayPatients = Array.isArray(patients)
@@ -93,17 +98,18 @@ export default function SheetComponent({
               <TableHead>Paridade</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Data Provável do Parto </TableHead>
+              {isAdmin && <TableHead>Obstetra Principal</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading && (
               <TableRow>
-                <TableCell colSpan={5}>Carregando...</TableCell>
+                <TableCell colSpan={isAdmin ? 6 : 5}>Carregando...</TableCell>
               </TableRow>
             )}
             {error && !loading && (
               <TableRow>
-                <TableCell colSpan={5} className="text-red-600">
+                <TableCell colSpan={isAdmin ? 6 : 5} className="text-red-600">
                   Erro ao carregar pacientes
                 </TableCell>
               </TableRow>
@@ -113,7 +119,7 @@ export default function SheetComponent({
               Array.isArray(displayPatients) &&
               displayPatients.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={5}>Nenhum paciente encontrado</TableCell>
+                  <TableCell colSpan={isAdmin ? 6 : 5}>Nenhum paciente encontrado</TableCell>
                 </TableRow>
               )}
             {!loading &&
@@ -145,6 +151,11 @@ export default function SheetComponent({
                       </span>
                     </TableCell>
                     <TableCell>{p?.dpp ?? "-"}</TableCell>
+                    {isAdmin && (
+                      <TableCell className="text-[#2f4a64]">
+                        {p?.obstetraPrincipal?.nome ?? p?.obstetraPrincipalNome ?? "-"}
+                      </TableCell>
+                    )}
                   </TableRow>
                 </SheetTrigger>
               ))}
