@@ -7,4 +7,7 @@ export async function loginService(username, password) {
 
 export function logoutService() {
   localStorage.removeItem("token");
+  localStorage.removeItem("username");
+  localStorage.removeItem("role");
+  localStorage.removeItem("medicaId");
 }

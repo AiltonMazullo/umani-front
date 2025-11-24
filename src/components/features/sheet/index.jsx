@@ -2,7 +2,13 @@
 import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
-import { Search, Calendar, Users, CalendarDays } from "lucide-react";
+import {
+  Search,
+  Calendar,
+  Users,
+  CalendarDays,
+  ContactRound,
+} from "lucide-react";
 import {
   Table,
   TableHeader,
@@ -57,7 +63,31 @@ export default function SheetComponent({
     const joined = parts.join(", ");
     return joined || String(doc?.id || "");
   };
-  
+
+  // Obtém rótulo da equipe (obstetra 2/3) por índice, com vários fallbacks
+  const getTeamLabelByIndex = (params, index) => {
+    if (!params) return "-";
+    const teamIds = Array.isArray(params?.obstetrasIds)
+      ? params.obstetrasIds
+      : [];
+    const id = teamIds[index];
+    if (id) {
+      const doc = doctorById.get(id);
+      const label = formatDoctorLabel(doc) || String(id);
+      if (label) return label;
+    }
+    const teamObjs = Array.isArray(params?.obstetras) ? params.obstetras : [];
+    const obj = teamObjs[index];
+    if (obj) {
+      const label = formatDoctorLabel(obj);
+      if (label) return label;
+    }
+    return "-";
+  };
+
+  const getObstetra2Label = (params) => getTeamLabelByIndex(params, 0);
+  const getObstetra3Label = (params) => getTeamLabelByIndex(params, 1);
+
   const getPrincipalLabel = (params) => {
     if (!params) return "-";
 
@@ -66,7 +96,7 @@ export default function SheetComponent({
       const label = formatDoctorLabel(direct);
       if (label) return label;
     }
-  
+
     const principalId =
       params?.obstetraPrincipalId ??
       params?.principalId ??
@@ -86,10 +116,66 @@ export default function SheetComponent({
     }
     return "-";
   };
+  // Utilitário para parsear datas vindas em diferentes formatos
+  const parseDateString = (value) => {
+    if (!value) return null;
+    const s = String(value).trim();
+    // Recorta os 10 primeiros caracteres quando vier em ISO completo
+    const s10 = s.length >= 10 ? s.slice(0, 10) : s;
+    let d = null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s10)) {
+      // Formato YYYY-MM-DD
+      d = new Date(`${s10}T00:00:00`);
+    } else if (/^\d{2}\/\d{2}\/\d{4}$/.test(s10)) {
+      // Formato DD/MM/YYYY
+      const [dd, mm, yyyy] = s10.split("/");
+      d = new Date(Number(yyyy), Number(mm) - 1, Number(dd));
+    } else {
+      // Tentativa genérica
+      d = new Date(s10);
+    }
+    if (isNaN(d.getTime())) return null;
+    return d;
+  };
   const router = useRouter();
 
   // Verifica se o usuário é ADMIN
   const isAdmin = myProfile?.role === "ADMIN";
+
+  // Cálculo de Idade Gestacional (IG) no frontend para exibição
+  // Regras:
+  // - Se DUM informada, IG = hoje - DUM
+  // - Se não houver DUM, mas houver data de US e igUltrassom, IG = igUltrassom + (hoje - data US)
+  // - Formato de saída: "X semanas" ou "X+Y semanas" quando houver dias
+  const diffInDays = (from, to) => {
+    const ms = to.getTime() - from.getTime();
+    return Math.floor(ms / (1000 * 60 * 60 * 24));
+  };
+  const formatIG = (daysTotal) => {
+    if (typeof daysTotal !== "number" || !isFinite(daysTotal) || daysTotal < 0)
+      return null;
+    const weeks = Math.floor(daysTotal / 7);
+    const days = daysTotal % 7;
+    if (days === 0) return `${weeks} semanas`;
+    return `${weeks}+${days} semanas`;
+  };
+  const computeIG = (params) => {
+    if (!params) return null;
+    const today = new Date();
+    const dum = parseDateString(params?.dataUltimaMenstruacao);
+    if (dum) {
+      const days = diffInDays(dum, today);
+      return formatIG(days);
+    }
+    const usDate = parseDateString(params?.dataUltrassom);
+    const igUs = params?.igUltrassom;
+    if (usDate && typeof igUs === "number" && isFinite(igUs)) {
+      const baseDays = Math.round(igUs * 7);
+      const daysSince = diffInDays(usDate, today);
+      return formatIG(baseDays + daysSince);
+    }
+    return null;
+  };
 
   // Aplica filtro de mês e ano no lado do cliente se presente em externalFilters
   const displayPatients = Array.isArray(patients)
@@ -98,18 +184,22 @@ export default function SheetComponent({
         const matchesSearch = search
           ? (params?.nome || "").toLowerCase().includes(search.toLowerCase())
           : true;
-        // filtro de mês e ano baseado em ultimaConsulta (ISO ou string com data)
+        // filtro de mês e ano: para PARTO_FINALIZADO usar a data do parto; caso contrário usar DPP
         const monthFilter = externalFilters?.month;
         const yearFilter = externalFilters?.year;
-        const dateStr =
-          params?.ultimaConsulta || params?.dataParto || params?.dpp || "";
-        if (!dateStr && (monthFilter !== "all" || yearFilter !== "all"))
+        const rawDate =
+          params?.status === "PARTO_FINALIZADO"
+            ? params?.parto ??
+              params?.dataParto ??
+              params?.dpp ??
+              params?.ultimaConsulta ??
+              ""
+            : params?.dpp ?? params?.ultimaConsulta ?? "";
+        if (!rawDate && (monthFilter !== "all" || yearFilter !== "all"))
           return false;
         if (monthFilter === "all" && yearFilter === "all") return matchesSearch;
-        const s = String(dateStr);
-        const iso = s.length >= 10 ? s.slice(0, 10) : s;
-        const d = new Date(iso);
-        if (isNaN(d.getTime())) return false;
+        const d = parseDateString(rawDate);
+        if (!d) return false;
         const m = d.getMonth() + 1; // 1..12
         const y = d.getFullYear();
         const matchesMonth =
@@ -149,19 +239,22 @@ export default function SheetComponent({
               <TableHead>Idade</TableHead>
               <TableHead>Paridade</TableHead>
               <TableHead>Status</TableHead>
+              <TableHead>IG</TableHead>
               <TableHead>Data Provável do Parto </TableHead>
               <TableHead>Obstetra Principal</TableHead>
+              <TableHead>Obstetra 2</TableHead>
+              <TableHead>Obstetra 3</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading && (
               <TableRow>
-                <TableCell colSpan={7}>Carregando...</TableCell>
+                <TableCell colSpan={9}>Carregando...</TableCell>
               </TableRow>
             )}
             {error && !loading && (
               <TableRow>
-                <TableCell colSpan={7} className="text-red-600">
+                <TableCell colSpan={9} className="text-red-600">
                   Erro ao carregar pacientes
                 </TableCell>
               </TableRow>
@@ -171,9 +264,7 @@ export default function SheetComponent({
               Array.isArray(displayPatients) &&
               displayPatients.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={7}>
-                    Nenhum paciente encontrado
-                  </TableCell>
+                  <TableCell colSpan={9}>Nenhum paciente encontrado</TableCell>
                 </TableRow>
               )}
             {!loading &&
@@ -204,8 +295,21 @@ export default function SheetComponent({
                         {params?.status ?? "-"}
                       </span>
                     </TableCell>
+                    <TableCell>
+                      {computeIG(params) ?? params?.ig ?? "-"}
+                    </TableCell>
                     <TableCell>{params?.dpp ?? "-"}</TableCell>
-                    <TableCell className="text-[#2f4a64]">{getPrincipalLabel(params)}</TableCell>
+                    <TableCell className="text-[#2f4a64]">
+                      {getPrincipalLabel(params) ??
+                        params?.obstetraPrincipalId ??
+                        "-"}
+                    </TableCell>
+                    <TableCell className="text-[#2f4a64]">
+                      {getObstetra2Label(params) ?? params?.obstetra2Id ?? "-"}
+                    </TableCell>
+                    <TableCell className="text-[#2f4a64]">
+                      {getObstetra3Label(params) ?? params?.obstetra3Id ?? "-"}
+                    </TableCell>
                   </TableRow>
                 </SheetTrigger>
               ))}
@@ -249,6 +353,18 @@ export default function SheetComponent({
                 </div>
               </div>
             </div>
+            {/* Idade Gestacional */}
+            <div className="flex items-start gap-3">
+              <div className="h-8 w-8 mb-0.5 rounded-full bg-[#eef2f7] flex items-center justify-center">
+                <ContactRound size={18} className="text-[#2f4a64]" />
+              </div>
+              <div className="flex-1 border-b pb-3">
+                <div className="text-xs text-[#64748b]">Idade Gestacional</div>
+                <div className="text-sm font-medium text-[#2f4a64]">
+                  {computeIG(selected) ?? selected.ig ?? "-"}
+                </div>
+              </div>
+            </div>
             {/* DPP */}
             <div className="flex items-start gap-3">
               <div className="h-8 w-8 mb-0.5 rounded-full bg-[#eef2f7] flex items-center justify-center">
@@ -258,18 +374,6 @@ export default function SheetComponent({
                 <div className="text-xs text-[#64748b]">DPP</div>
                 <div className="text-sm font-medium text-[#2f4a64]">
                   {selected.dpp ?? "-"}
-                </div>
-              </div>
-            </div>
-            {/* Última consulta */}
-            <div className="flex items-start gap-3">
-              <div className="h-8 w-8 mb-0.5 rounded-full bg-[#eef2f7] flex items-center justify-center">
-                <CalendarDays size={18} className="text-[#2f4a64]" />
-              </div>
-              <div className="flex-1 border-b pb-3">
-                <div className="text-xs text-[#64748b]">Última Consulta</div>
-                <div className="text-sm font-medium text-[#2f4a64]">
-                  {selected.ultimaConsulta ?? "-"}
                 </div>
               </div>
             </div>
@@ -300,6 +404,24 @@ export default function SheetComponent({
                 <div className="text-xs text-[#64748b]">Comorbidades</div>
                 <div className="text-sm font-medium text-[#2f4a64]">
                   {selected.comorbidades ?? "-"}
+                </div>
+              </div>
+              <div className="flex-1 border-b pb-3">
+                <div className="text-xs text-[#64748b]">Obstetra 2</div>
+                <div className="text-sm font-medium text-[#2f4a64]">
+                  {getTeamLabelByIndex(selected, 0)}
+                </div>
+              </div>
+              <div className="flex-1 border-b pb-3">
+                <div className="text-xs text-[#64748b]">Obstetra 3</div>
+                <div className="text-sm font-medium text-[#2f4a64]">
+                  {getTeamLabelByIndex(selected, 1)}
+                </div>
+              </div>
+              <div className="flex-1 border-b pb-3">
+                <div className="text-xs text-[#64748b]">Observações</div>
+                <div className="text-sm font-medium text-[#2f4a64]">
+                  {selected.observacoes ?? "-"}
                 </div>
               </div>
               {/* Campos específicos de PARTO_FINALIZADO */}
@@ -345,7 +467,8 @@ export default function SheetComponent({
                         const principalId =
                           selected?.obstetraPrincipalId ??
                           selected?.principalId ??
-                          (selected?.obstetraPrincipal?.id ?? undefined);
+                          selected?.obstetraPrincipal?.id ??
+                          undefined;
 
                         const teamIds = Array.isArray(selected?.obstetrasIds)
                           ? selected.obstetrasIds
@@ -359,9 +482,7 @@ export default function SheetComponent({
                             ? filteredIds
                                 .map((id) => {
                                   const doc = doctorById.get(id);
-                                  return (
-                                    formatDoctorLabel(doc) || String(id)
-                                  );
+                                  return formatDoctorLabel(doc) || String(id);
                                 })
                                 .join(", ")
                             : "";

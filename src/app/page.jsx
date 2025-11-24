@@ -21,7 +21,6 @@ export default function Login() {
   const errorMessage = () =>
     toast.error("Por favor, preencha todos os campos.");
 
-  // Se o usuário já estiver logado, manda direto pro dashboard
   useEffect(() => {
     if (isAuthenticated) {
       router.push("/dashboard");

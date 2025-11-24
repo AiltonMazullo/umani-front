@@ -9,14 +9,15 @@ export const AuthProvider = ({ children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [loading, setLoading] = useState(true); // 👈 novo estado
 
-  // 🔹 Agora o localStorage só é lido no cliente
   useEffect(() => {
     try {
       const token = localStorage.getItem("token");
       const username = localStorage.getItem("username");
+      const role = localStorage.getItem("role");
+      const medicaId = localStorage.getItem("medicaId");
 
       if (token && username) {
-        setUser({ username });
+        setUser({ username, role: role || undefined, medicaId: medicaId || undefined });
         setIsAuthenticated(true);
       }
     } catch (error) {
@@ -31,6 +32,8 @@ export const AuthProvider = ({ children }) => {
 
     if (data?.token) {
       localStorage.setItem("token", data.token);
+      if (data?.medicaId) localStorage.setItem("medicaId", data.medicaId);
+      if (data?.role) localStorage.setItem("role", data.role);
 
       let resolvedUsername = data.username;
       if (!resolvedUsername) {
@@ -54,7 +57,7 @@ export const AuthProvider = ({ children }) => {
         document.cookie = `token=${data.token}; Path=/; SameSite=Lax`;
       } catch {}
 
-      setUser({ username: resolvedUsername });
+      setUser({ username: resolvedUsername, role: data?.role, medicaId: data?.medicaId });
       setIsAuthenticated(true);
     } else {
       throw new Error("Falha no login");
@@ -64,6 +67,8 @@ export const AuthProvider = ({ children }) => {
   const logout = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("username");
+    localStorage.removeItem("role");
+    localStorage.removeItem("medicaId");
     try {
       document.cookie = "token=; Path=/; Max-Age=0; SameSite=Lax";
     } catch {}
@@ -73,7 +78,17 @@ export const AuthProvider = ({ children }) => {
 
   return (
     <AuthContext.Provider
-      value={{ user, isAuthenticated, loading, login, logout }}
+      value={{
+        user,
+        isAuthenticated,
+        loading,
+        login,
+        logout,
+        isAdmin: () => {
+          const role = user?.role ?? localStorage.getItem("role");
+          return role === "ADMIN";
+        },
+      }}
     >
       {children}
     </AuthContext.Provider>
