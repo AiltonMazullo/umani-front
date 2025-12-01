@@ -157,10 +157,32 @@ export default function SheetComponent({
     const weeks = Math.floor(daysTotal / 7);
     const days = daysTotal % 7;
     if (days === 0) return `${weeks} semanas`;
-    return `${weeks}+${days} semanas`;
+    return `${weeks} semanas e ${days} ${days === 1 ? 'dia' : 'dias'}`;
   };
   const computeIG = (params) => {
     if (!params) return null;
+    
+    // Prioridade 1: Usar campos separados do backend (semanas e dias)
+    if (params?.igSemanas !== undefined && params?.igDias !== undefined) {
+      const semanas = params.igSemanas;
+      const dias = params.igDias;
+      if (dias === 0) return `${semanas} semanas`;
+      return `${semanas} semanas e ${dias} ${dias === 1 ? 'dia' : 'dias'}`;
+    }
+    
+    // Prioridade 2: Se vier igFormatada no formato antigo (ex: "29+5"), reformatar
+    if (params?.igFormatada) {
+      const match = params.igFormatada.match(/^(\d+)\+(\d+)/);
+      if (match) {
+        const semanas = parseInt(match[1]);
+        const dias = parseInt(match[2]);
+        if (dias === 0) return `${semanas} semanas`;
+        return `${semanas} semanas e ${dias} ${dias === 1 ? 'dia' : 'dias'}`;
+      }
+      return params.igFormatada;
+    }
+    
+    // Fallback: calcular localmente
     const today = new Date();
     const dum = parseDateString(params?.dataUltimaMenstruacao);
     if (dum) {
