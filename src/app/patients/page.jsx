@@ -31,7 +31,7 @@ export default function PatientList() {
               onClick={() => router.push("/patients/register")}
             >
               <LogOutIcon />
-              Inserir Paciente
+              Inserir Paciente +
             </Button>
           </div>
         </header>
