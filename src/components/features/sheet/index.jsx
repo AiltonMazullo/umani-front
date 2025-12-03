@@ -264,19 +264,18 @@ export default function SheetComponent({
               <TableHead>IG</TableHead>
               <TableHead>Data Provável do Parto </TableHead>
               <TableHead>Obstetra Principal</TableHead>
-              <TableHead>Obstetra 2</TableHead>
-              <TableHead>Obstetra 3</TableHead>
+              <TableHead>Contrato Assinado</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading && (
               <TableRow>
-                <TableCell colSpan={9}>Carregando...</TableCell>
+                <TableCell colSpan={7}>Carregando...</TableCell>
               </TableRow>
             )}
             {error && !loading && (
               <TableRow>
-                <TableCell colSpan={9} className="text-red-600">
+                <TableCell colSpan={7} className="text-red-600">
                   Erro ao carregar pacientes
                 </TableCell>
               </TableRow>
@@ -286,7 +285,7 @@ export default function SheetComponent({
               Array.isArray(displayPatients) &&
               displayPatients.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={9}>Nenhum paciente encontrado</TableCell>
+                  <TableCell colSpan={7}>Nenhum paciente encontrado</TableCell>
                 </TableRow>
               )}
             {!loading &&
@@ -326,11 +325,16 @@ export default function SheetComponent({
                         params?.obstetraPrincipalId ??
                         "-"}
                     </TableCell>
-                    <TableCell className="text-[#2f4a64]">
-                      {getObstetra2Label(params) ?? params?.obstetra2Id ?? "-"}
-                    </TableCell>
-                    <TableCell className="text-[#2f4a64]">
-                      {getObstetra3Label(params) ?? params?.obstetra3Id ?? "-"}
+                    <TableCell className="text-center">
+                      <span
+                        className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${
+                          params?.contratoAssinado
+                            ? "bg-green-100 text-green-700 border border-green-300"
+                            : "bg-red-100 text-red-700 border border-red-300"
+                        }`}
+                      >
+                        {params?.contratoAssinado ? "Sim" : "Não"}
+                      </span>
                     </TableCell>
                   </TableRow>
                 </SheetTrigger>
