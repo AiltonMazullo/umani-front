@@ -491,7 +491,7 @@ export default function Option({ initialData = null, mode = "create" }) {
               <Select
                 value={principalId}
                 onValueChange={(v) => setPrincipalId(v)}
-                disabled={doctorsLoading || !isAdmin}
+                // disabled={doctorsLoading || !isAdmin}
               >
                 <SelectTrigger id="obstetraPrincipalId" className="w-full">
                   <SelectValue
