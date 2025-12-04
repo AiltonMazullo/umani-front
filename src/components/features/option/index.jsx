@@ -2,6 +2,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { usePatientsContext } from "@/context/PatientsContext.jsx";
+import { getPatientByIdService } from "@/services/patientsService";
 import { useMyProfile } from "@/hooks/useDoctors";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -24,15 +25,19 @@ import {
 import { useDoctorsList } from "@/hooks/useDoctors";
 import "react-toastify/dist/ReactToastify.css";
 
+// Utils
+import { toInputDate, getDateString } from "@/lib/date";
+import {
+  normalizeStatus,
+  formatDoctorLabel,
+  computeIGPreview,
+} from "@/lib/patient";
+
 export default function Option({ initialData = null, mode = "create" }) {
-  const normalizeStatus = (s) => {
-    if (!s) return "";
-    const v = String(s).trim().toUpperCase();
-    if (v === "ATIVO" || v === "ATIVA") return "ATIVO";
-    if (v === "PARTO_FINALIZADO" || v === "PARTO FINALIZADO")
-      return "PARTO_FINALIZADO";
-    return v;
-  };
+  // ============================================================================
+  // ESTADOS
+  // ============================================================================
+
   const [status, setStatus] = useState(
     normalizeStatus(initialData?.status) || ""
   );
@@ -57,125 +62,55 @@ export default function Option({ initialData = null, mode = "create" }) {
     initialData?.observacoes ? String(initialData.observacoes) : ""
   );
   // Controle local para ajudar UX do IG por Ultrassom
-  const [usDate, setUsDate] = useState(
+  const [usDate, setUsDate] = useState(() =>
     initialData?.dataUltrassom ? toInputDate(initialData.dataUltrassom) : ""
   );
-  // Controle local para DUM e IG de Ultrassom para exibir prévia da IG ao usuário
-  const [dumDate, setDumDate] = useState(
+  const [dumDate, setDumDate] = useState(() =>
     initialData?.dataUltimaMenstruacao
       ? toInputDate(initialData.dataUltimaMenstruacao)
       : ""
   );
-  const [igUsInput, setIgUsInput] = useState(
-    typeof initialData?.igUltrassom === "number"
-      ? String(initialData.igUltrassom)
-      : ""
-  );
+  const [igUsInput, setIgUsInput] = useState(() => {
+    const v = initialData?.igUltrassom;
+    if (typeof v === "number" && isFinite(v)) return String(v);
+    if (typeof v === "string" && v.trim()) return v.trim();
+    return "";
+  });
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Utilitários locais para cálculo de IG (para exibição somente)
-  const parseDateString = (value) => {
-    if (!value) return null;
-    const s = String(value).trim();
-    const s10 = s.length >= 10 ? s.slice(0, 10) : s;
-    let d = null;
-    if (/^\d{4}-\d{2}-\d{2}$/.test(s10)) {
-      d = new Date(`${s10}T00:00:00`);
-    } else if (/^\d{2}\/\d{2}\/\d{4}$/.test(s10)) {
-      const [dd, mm, yyyy] = s10.split("/");
-      d = new Date(Number(yyyy), Number(mm) - 1, Number(dd));
-    } else {
-      d = new Date(s10);
-    }
-    if (isNaN(d.getTime())) return null;
-    return d;
-  };
-  const diffInDays = (from, to) => {
-    const ms = to.getTime() - from.getTime();
-    return Math.floor(ms / (1000 * 60 * 60 * 24));
-  };
-  const formatIG = (daysTotal) => {
-    if (typeof daysTotal !== "number" || !isFinite(daysTotal) || daysTotal < 0)
-      return null;
-    const weeks = Math.floor(daysTotal / 7);
-    const days = daysTotal % 7;
-    if (days === 0) return `${weeks} semanas`;
-    return `${weeks}+${days} semanas`;
-  };
-  const computeIGPreview = () => {
-    const today = new Date();
-    const dum = parseDateString(dumDate);
-    if (dum) {
-      const days = diffInDays(dum, today);
-      return formatIG(days);
-    }
-    const us = parseDateString(usDate);
-    const igUs = igUsInput ? Number(igUsInput) : NaN;
-    if (us && !Number.isNaN(igUs)) {
-      const baseDays = Math.round(igUs * 7);
-      const daysSince = diffInDays(us, today);
-      return formatIG(baseDays + daysSince);
-    }
-    return null;
-  };
+  // ============================================================================
+  // HOOKS E CONTEXTOS
+  // ============================================================================
+
   const router = useRouter();
   const { createPatient, updatePatient } = usePatientsContext();
   const { data: myProfile } = useMyProfile();
   const { data: doctors, loading: doctorsLoading } = useDoctorsList();
-  const isAdmin = myProfile?.role === "ADMIN";
 
-  useEffect(() => {
-    if (initialData?.status && !status) {
-      setStatus(normalizeStatus(initialData.status));
-    }
-    // Preencher automaticamente com a médica logada quando não há principal definido
-    if (!principalId) {
-      const existingPrincipalId =
-        initialData?.obstetraPrincipalId || initialData?.obstetraPrincipal?.id;
-      if (existingPrincipalId) {
-        setPrincipalId(String(existingPrincipalId));
-      } else if (myProfile?.id) {
-        setPrincipalId(String(myProfile.id));
-      }
-    }
-  }, [initialData, status, principalId, myProfile?.id]);
+  // ============================================================================
+  // FUNÇÕES QUE DEPENDEM DE ESTADOS
+  // ============================================================================
 
-  const getDateString = (v) => {
-    if (!v) return undefined;
-    const s = String(v).trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-    return s;
-  };
-  const toInputDate = (v) => {
-    if (!v) return "";
-    const s = String(v);
-    // aceita ISO completo e recorta
-    if (s.length >= 10) return s.slice(0, 10);
-    return s;
-  };
+  const computeIG = () => computeIGPreview(dumDate, usDate, igUsInput);
 
-  const formatDoctorLabel = (doc) => {
-    if (!doc) return "";
-    const nome = doc?.nome ? String(doc.nome).trim() : "";
-    const username = doc?.username ? String(doc.username).trim() : "";
-    // Evita duplicar quando nome === username (ex.: ADMIN)
-    if (nome) return nome;
-    if (username) return username;
-    return String(doc?.id || "");
-  };
+  // ============================================================================
+  // EFFECTS
+  // ============================================================================
 
-  const uniqueDoctors = useMemo(() => {
+  // ============================================================================
+  // MEMOS
+  // ============================================================================
+
+  const allDoctors = useMemo(() => {
     if (!Array.isArray(doctors)) return [];
-
     return doctors
-      .filter((d) => d?.id) // remove sem id
-      .filter((d) => d.id !== myProfile?.id) // remove médica logada
+      .filter((d) => d?.id)
       .filter(
         (doctor, index, self) =>
           index === self.findIndex((d) => d.id === doctor.id)
-      ); // remove duplicados
-  }, [doctors, myProfile?.id]);
+      );
+  }, [doctors]);
 
-  // Lista para equipe (obstetra 2/3): inclui todos os médicos (inclusive a médica logada), exceto a obstetra principal selecionada
   const teamDoctors = useMemo(() => {
     if (!Array.isArray(doctors)) return [];
     const principal =
@@ -192,7 +127,6 @@ export default function Option({ initialData = null, mode = "create" }) {
       );
   }, [doctors, principalId, initialData]);
 
-  // Resolve rótulo inicial da obstetra principal para exibir no placeholder
   const initialPrincipalLabel = useMemo(() => {
     const direct = initialData?.obstetraPrincipal;
     if (direct && (direct?.nome || direct?.username)) {
@@ -211,19 +145,16 @@ export default function Option({ initialData = null, mode = "create" }) {
     return undefined;
   }, [initialData, doctors]);
 
-  // Garante que a obstetra atual apareça na lista, mesmo se não vier de useDoctorsList
   const currentPrincipal = useMemo(() => {
     const id =
       principalId ||
       initialData?.obstetraPrincipalId ||
       initialData?.obstetraPrincipal?.id;
     if (!id) return null;
-    // Se já existe nos doctors, retorna esse
     const fromList = Array.isArray(doctors)
       ? doctors.find((d) => String(d?.id) === String(id))
       : null;
     if (fromList) return fromList;
-    // Fallback construído a partir dos dados do paciente
     return {
       id: String(id),
       nome:
@@ -237,7 +168,6 @@ export default function Option({ initialData = null, mode = "create" }) {
     };
   }, [principalId, initialData, doctors]);
 
-  // Garante que obstetra 2/3 atuais apareçam na lista mesmo se não vierem do useDoctorsList
   const currentObstetra2 = useMemo(() => {
     const id =
       obstetra2Id ||
@@ -266,13 +196,9 @@ export default function Option({ initialData = null, mode = "create" }) {
     return { id: String(id) };
   }, [obstetra3Id, initialData, doctors]);
 
-  const toCsvArray = (v) => {
-    if (!v) return [];
-    return String(v)
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-  };
+  // ============================================================================
+  // HANDLERS
+  // ============================================================================
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -280,68 +206,92 @@ export default function Option({ initialData = null, mode = "create" }) {
     const fd = new FormData(form);
 
     try {
+      setIsSubmitting(true);
       if (!status) {
         toast.error("Selecione o status da gestação.");
         return;
       }
 
-      // Campos para cálculo automático de IG (frontend apenas envia dados base)
-      const dumVal = getDateString(fd.get("dataUltimaMenstruacao"));
-      const usDateVal = getDateString(fd.get("dataUltrassom"));
-      const igUsRaw = fd.get("igUltrassom");
-      const igUsVal = igUsRaw ? parseFloat(igUsRaw.toString()) : undefined;
+      // Usar os estados diretamente para garantir que os valores estejam corretos
+      const dumVal = dumDate ? getDateString(dumDate) : undefined;
+      let usDateVal = usDate ? getDateString(usDate) : undefined;
+      let igUsVal =
+        igUsInput && igUsInput.trim() !== ""
+          ? parseFloat(igUsInput)
+          : undefined;
+      if (dumVal) {
+        usDateVal = undefined;
+        igUsVal = undefined;
+      }
+
+      const idadeRaw = fd.get("idade")?.toString()?.trim();
+      const idadeNum =
+        idadeRaw && idadeRaw !== "" && !Number.isNaN(Number(idadeRaw))
+          ? Number(idadeRaw)
+          : undefined;
 
       const common = {
         status,
-        nome: fd.get("nome")?.toString().trim() || "",
-        idade: fd.get("idade")?.toString().trim() || "",
-        paridade: fd.get("paridade")?.toString().trim() || "",
-        // Se for MEDICA, o principal é fixo como a própria médica logada
-        obstetraPrincipalId: isAdmin
-          ? principalId ||
-            initialData?.obstetraPrincipalId ||
-            initialData?.obstetraPrincipal?.id ||
-            ""
-          : myProfile?.id ||
-            principalId ||
-            initialData?.obstetraPrincipalId ||
-            initialData?.obstetraPrincipal?.id ||
-            "",
+        nome: fd.get("nome")?.toString()?.trim() || "",
+        idade: idadeNum,
+        paridade: fd.get("paridade")?.toString()?.trim() || "",
+        obstetraPrincipalId:
+          principalId ||
+          initialData?.obstetraPrincipalId ||
+          initialData?.obstetraPrincipal?.id ||
+          (myProfile?.id ? String(myProfile.id) : ""),
+        obstetraPrincipalUsername:
+          (currentPrincipal?.username && String(currentPrincipal.username)) ||
+          (initialData?.obstetraPrincipalUsername
+            ? String(initialData.obstetraPrincipalUsername)
+            : undefined),
         dpp: getDateString(fd.get("dpp")),
         contratoEntregue: Boolean(fd.get("contratoEntregue")),
         contratoAssinado: Boolean(fd.get("contratoAssinado")),
         apaRealizada: Boolean(fd.get("apaRealizada")),
-        // contrato define comorbidades como STRING
-        comorbidades: fd.get("comorbidades")?.toString().trim() || "",
+        comorbidades: fd.get("comorbidades")?.toString()?.trim() || "",
         observacoes: (
           fd.get("observacoes")?.toString() ||
           observacoes ||
           ""
         ).trim(),
-        // Para cálculo automático de IG no backend (não enviar 'ig')
-        dataUltimaMenstruacao: dumVal || undefined,
-        dataUltrassom: usDateVal || undefined,
-        igUltrassom: Number.isNaN(igUsVal) ? undefined : igUsVal,
+        // Usar os valores dos estados para garantir persistência
+        dataUltimaMenstruacao: dumVal,
+        dataUltrassom: usDateVal,
+        igUltrassom: igUsVal,
       };
 
       let payload = common;
 
-      // Validar Obstetra 2 (obrigatória) e preparar equipe (obstetrasIds)
-      const obst2 = obstetra2Id?.toString().trim() || "";
-      const obst3 = obstetra3Id?.toString().trim() || "";
+      const obst2 = obstetra2Id?.toString()?.trim();
       if (!obst2) {
         toast.error("Obstetra 2 é obrigatória.");
         return;
       }
-      const equipeIds = [obst2, ...(obst3 ? [obst3] : [])];
+      const obst3 = obstetra3Id?.toString()?.trim();
+      const equipeIdsBase = [obst2, obst3].filter((v) => !!v && v !== "");
+      const principalIdForTeam = (
+        principalId ||
+        initialData?.obstetraPrincipalId ||
+        initialData?.obstetraPrincipal?.id ||
+        ""
+      )
+        .toString()
+        .trim();
+      const equipeIds = Array.from(
+        new Set([
+          ...(principalIdForTeam ? [principalIdForTeam] : []),
+          ...equipeIdsBase,
+        ])
+      );
 
       if (status === "PARTO_FINALIZADO") {
-        const viaPartoVal = fd.get("viaParto")?.toString().trim() || "";
+        const viaPartoVal = fd.get("viaParto")?.toString()?.trim() || "";
         const partoVal = getDateString(fd.get("parto"));
-        const hospitalVal = fd.get("hospital")?.toString().trim() || "";
+        const hospitalVal = fd.get("hospital")?.toString()?.trim() || "";
         const dppVal = getDateString(fd.get("dpp"));
+        const consultaVal = getDateString(fd.get("consulta"));
 
-        // Regras mínimas para PARTO_FINALIZADO (prováveis obrigatórios)
         if (!viaPartoVal) {
           toast.error("Via de parto é obrigatória.");
           return;
@@ -354,36 +304,31 @@ export default function Option({ initialData = null, mode = "create" }) {
           toast.error("Hospital é obrigatório.");
           return;
         }
-        if (!dppVal) {
-          toast.error("DPP é obrigatória.");
-          return;
-        }
+        // DPP agora é opcional. Se não houver DUM/Ultrassom para calculá-la,
+        // o campo poderá permanecer vazio sem bloquear o envio.
 
         payload = {
           ...common,
-          inducao: fd.get("inducao")?.toString().trim() || undefined,
+          inducao: fd.get("inducao")?.toString()?.trim() || undefined,
           viaParto: viaPartoVal,
-          cesarianaCausa: fd.get("cesarianaCausa")?.toString().trim() || null,
+          cesarianaCausa: fd.get("cesarianaCausa")?.toString()?.trim() || null,
           parto: partoVal,
           hospital: hospitalVal,
-          // incluir obstetrasIds: [obstetra2Id, obstetra3Id?]
           obstetrasIds: equipeIds,
-          // garantir DPP presente
           dpp: dppVal,
-          anestesista: fd.get("anestesista")?.toString().trim() || undefined,
-          analgesia: fd.get("analgesia")?.toString().trim() || undefined,
-          pediatra: fd.get("pediatra")?.toString().trim() || undefined,
-          doula: fd.get("doula")?.toString().trim() || undefined,
+          ultimaConsulta: consultaVal,
+          anestesista: fd.get("anestesista")?.toString()?.trim() || undefined,
+          analgesia: fd.get("analgesia")?.toString()?.trim() || undefined,
+          pediatra: fd.get("pediatra")?.toString()?.trim() || undefined,
+          doula: fd.get("doula")?.toString()?.trim() || undefined,
         };
       } else {
-        // Para ATIVO também enviamos equipe
         payload = {
           ...common,
           obstetrasIds: equipeIds,
         };
       }
 
-      // Validações mínimas
       if (!payload.nome) {
         toast.error("Nome é obrigatório.");
         return;
@@ -398,16 +343,90 @@ export default function Option({ initialData = null, mode = "create" }) {
       }
 
       if (mode === "edit" && initialData?.id) {
-        await updatePatient(initialData.id, payload);
+        console.log("[DEBUG] Antes de updatePatient:", {
+          pacienteId: initialData?.id,
+          payloadKeys: Object.keys(payload),
+          obstetrasIds: payload.obstetrasIds,
+          obstetraPrincipalId: payload.obstetraPrincipalId,
+          hasAllRequiredFields: {
+            nome: !!payload.nome,
+            idade: !!payload.idade,
+            status: !!payload.status,
+            obstetraPrincipalId: !!payload.obstetraPrincipalId,
+            obstetrasIds:
+              Array.isArray(payload.obstetrasIds) &&
+              payload.obstetrasIds.length > 0,
+          },
+        });
+
+        if (process.env.NODE_ENV !== "production") {
+          console.debug("[Option] PUT payload", {
+            id: initialData?.id,
+            payload,
+            principalId,
+            obstetraPrincipalId: payload.obstetraPrincipalId,
+          });
+        }
+        // Escopo da requisição deve ser a dona atual do paciente
+        let ownerMedicaId =
+          initialData?.obstetraPrincipalId ||
+          initialData?.obstetraPrincipal?.id ||
+          undefined;
+        if (process.env.NODE_ENV !== "production") {
+          console.debug("[Option] PUT ownerMedicaId (pre)", {
+            initialObstetraPrincipalId: initialData?.obstetraPrincipalId,
+            initialObstetraPrincipalObjId: initialData?.obstetraPrincipal?.id,
+            ownerMedicaId,
+            principalIdState: principalId,
+          });
+        }
+        // Se não conseguimos a dona atual pelo initialData, faz um GET para garantir o escopo correto
+        if (!ownerMedicaId && initialData?.id) {
+          try {
+            const latest = await getPatientByIdService(initialData.id);
+            ownerMedicaId =
+              latest?.obstetraPrincipalId || latest?.obstetraPrincipal?.id;
+            if (process.env.NODE_ENV !== "production") {
+              console.debug("[Option] Fallback ownerMedicaId via GET", {
+                fetchedOwnerMedicaId: ownerMedicaId,
+                latestKeys: Object.keys(latest || {}),
+              });
+            }
+          } catch (fetchErr) {
+            console.warn(
+              "[Option] Falha ao obter paciente para ownerMedicaId",
+              fetchErr
+            );
+          }
+        }
+        await updatePatient(initialData.id, payload, ownerMedicaId);
         toast.success("Paciente atualizado com sucesso.");
       } else {
+        if (process.env.NODE_ENV !== "production") {
+          console.debug("[Option] POST payload", {
+            payload,
+            principalId,
+            obstetraPrincipalId: payload.obstetraPrincipalId,
+          });
+        }
         await createPatient(payload);
         toast.success("Paciente criado com sucesso.");
       }
-      // Após salvar, voltamos para a lista
       router.push("/patients");
     } catch (err) {
       console.error(err);
+      if (process.env.NODE_ENV !== "production") {
+        console.debug("[Option] erro update/create", {
+          status: err?.response?.status,
+          data: err?.response?.data,
+          message:
+            err?.response?.data?.message ||
+            err?.response?.data?.error ||
+            (typeof err?.response?.data === "string"
+              ? err.response.data
+              : undefined),
+        });
+      }
       const backendMsg =
         err?.response?.data?.message ||
         err?.response?.data?.error ||
@@ -416,11 +435,18 @@ export default function Option({ initialData = null, mode = "create" }) {
         backendMsg ||
           "Falha ao criar paciente. Verifique os dados e tente novamente."
       );
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
+  // ============================================================================
+  // RENDER
+  // ============================================================================
+
   return (
     <form
+      key={initialData?.id || "new-patient"}
       onSubmit={handleSubmit}
       className="w-full mx-auto rounded-2xl border border-[#e5e7eb] bg-white shadow-[0_4px_12px_rgba(0,0,0,0.06)] p-4"
     >
@@ -485,84 +511,47 @@ export default function Option({ initialData = null, mode = "create" }) {
                 defaultValue={initialData?.paridade ?? ""}
               />
             </div>
-            {/* Obstetra principal - Select */}
             <div className="flex flex-col gap-2">
               <Label htmlFor="obstetraPrincipalId">Obstetra Principal</Label>
               <Select
                 value={principalId}
                 onValueChange={(v) => setPrincipalId(v)}
-                // disabled={doctorsLoading || !isAdmin}
+                disabled={doctorsLoading}
               >
                 <SelectTrigger id="obstetraPrincipalId" className="w-full">
                   <SelectValue
                     placeholder={
-                      !isAdmin
-                        ? formatDoctorLabel(myProfile) || "Você (fixo)"
-                        : initialPrincipalLabel || "Selecione a obstetra"
+                      initialPrincipalLabel || "Selecione a obstetra"
                     }
                   />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
                     <SelectLabel>Obstetras</SelectLabel>
-                    {/* Quando MEDICA, exibimos apenas informação de que está fixo */}
-                    {!isAdmin ? (
-                      myProfile?.id ? (
+                    {currentPrincipal &&
+                      !allDoctors.some(
+                        (d) => String(d?.id) === String(currentPrincipal?.id)
+                      ) && (
                         <SelectItem
-                          key={`self-fixed-${myProfile.id}`}
-                          value={String(myProfile.id)}
+                          key={`current-${currentPrincipal.id}`}
+                          value={String(currentPrincipal.id)}
                         >
-                          {formatDoctorLabel(myProfile) || "Você"}
+                          {formatDoctorLabel(currentPrincipal) ||
+                            String(currentPrincipal.id)}
                         </SelectItem>
-                      ) : null
-                    ) : (
-                      <>
-                        {/* Garante que a obstetra cadastrada apareça na lista */}
-                        {currentPrincipal &&
-                          String(currentPrincipal?.id) !==
-                            String(myProfile?.id) &&
-                          !uniqueDoctors.some(
-                            (d) =>
-                              String(d?.id) === String(currentPrincipal?.id)
-                          ) && (
-                            <SelectItem
-                              key={`current-${currentPrincipal.id}`}
-                              value={String(currentPrincipal.id)}
-                            >
-                              {formatDoctorLabel(currentPrincipal) ||
-                                String(currentPrincipal.id)}
-                            </SelectItem>
-                          )}
-                        {/* Option "Você" como disponível, mas não é fallback automático */}
-                        {myProfile?.id && (
-                          <SelectItem
-                            key={`self-${myProfile.id}`}
-                            value={String(myProfile.id)}
-                          >
-                            {formatDoctorLabel(myProfile) || "Você"}
-                          </SelectItem>
-                        )}
-                        {uniqueDoctors.map((doc) => (
-                          <SelectItem
-                            key={`doc-${doc?.id}`}
-                            value={String(doc?.id)}
-                          >
-                            {formatDoctorLabel(doc)}
-                          </SelectItem>
-                        ))}
-                      </>
-                    )}
+                      )}
+                    {allDoctors.map((doc) => (
+                      <SelectItem
+                        key={`doc-${doc?.id}`}
+                        value={String(doc?.id)}
+                      >
+                        {formatDoctorLabel(doc)}
+                      </SelectItem>
+                    ))}
                   </SelectGroup>
                 </SelectContent>
               </Select>
-              {/* Informação auxiliar para MEDICA */}
-              {!isAdmin && (
-                <div className="text-xs text-[#64748b]">
-                  Obstetra principal fixo como a usuária logada.
-                </div>
-              )}
             </div>
-            {/* Obstetra 2 (Obrigatória) */}
             <div className="flex flex-col gap-2">
               <Label htmlFor="obstetra2Id">Obstetra 2 (obrigatória)</Label>
               <Select
@@ -600,7 +589,6 @@ export default function Option({ initialData = null, mode = "create" }) {
                 </SelectContent>
               </Select>
             </div>
-            {/* Obstetra 3 (Opcional) */}
             <div className="flex flex-col gap-2">
               <Label htmlFor="obstetra3Id">Obstetra 3 (opcional)</Label>
               <Select
@@ -646,7 +634,11 @@ export default function Option({ initialData = null, mode = "create" }) {
                 type="date"
                 placeholder=""
                 defaultValue={toInputDate(initialData?.dpp)}
+                readOnly
               />
+              <div className="text-xs text-[#64748b]">
+                DPP é calculada automaticamente e não é editável.
+              </div>
             </div>
             <div className="flex items-center gap-2">
               <Checkbox
@@ -675,7 +667,6 @@ export default function Option({ initialData = null, mode = "create" }) {
               />
               <Label htmlFor="apaRealizada">APA Realizada</Label>
             </div>
-            {/* IG (Idade Gestacional) - cálculo automático via DUM/Ultrassom */}
             <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-3 gap-4 border border-[#e5e7eb] rounded-md p-3">
               <div className="flex flex-col gap-2">
                 <Label htmlFor="dataUltimaMenstruacao">
@@ -685,8 +676,7 @@ export default function Option({ initialData = null, mode = "create" }) {
                   id="dataUltimaMenstruacao"
                   name="dataUltimaMenstruacao"
                   type="date"
-                  placeholder=""
-                  defaultValue={toInputDate(initialData?.dataUltimaMenstruacao)}
+                  value={dumDate}
                   onChange={(e) => setDumDate(e.target.value)}
                 />
               </div>
@@ -696,8 +686,7 @@ export default function Option({ initialData = null, mode = "create" }) {
                   id="dataUltrassom"
                   name="dataUltrassom"
                   type="date"
-                  placeholder=""
-                  defaultValue={toInputDate(initialData?.dataUltrassom)}
+                  value={usDate}
                   onChange={(e) => setUsDate(e.target.value)}
                 />
               </div>
@@ -709,22 +698,21 @@ export default function Option({ initialData = null, mode = "create" }) {
                   type="number"
                   step="0.1"
                   placeholder="Ex: 35.5"
-                  defaultValue={initialData?.igUltrassom ?? ""}
+                  value={igUsInput}
                   onChange={(e) => setIgUsInput(e.target.value)}
                   disabled={!usDate}
                 />
               </div>
-              {/* Prévia ao usuário: IG atual calculada (somente exibição) */}
               <div className="col-span-1 md:col-span-3 text-xs text-[#2f4a64]">
                 {(() => {
-                  const preview = computeIGPreview();
+                  const preview = computeIG();
                   return preview ? `Prévia IG atual: ${preview}` : "";
                 })()}
               </div>
               <div className="col-span-1 md:col-span-3 text-xs text-[#64748b]">
                 Preencha DUM ou Ultrassom. Se ambos informados, DUM tem
                 prioridade. A IG é calculada automaticamente pelo sistema e não
-                precisa ser enviada. O campo "IG no Ultrassom" refere-se à IG
+                precisa ser enviada. O campo IG no Ultrassom refere-se à IG
                 registrada no laudo do exame (não é a IG atual) e só deve ser
                 preenchido se houver data de ultrassom.
               </div>
@@ -745,7 +733,7 @@ export default function Option({ initialData = null, mode = "create" }) {
                 name="observacoes"
                 className="w-full min-h-[80px] rounded-md border border-[#e5e7eb] p-2 focus-visible:outline-none focus-visible:ring-0"
                 placeholder="Observações da paciente..."
-                defaultValue={observacoes}
+                value={observacoes}
                 onChange={(e) => setObservacoes(e.target.value)}
               />
             </div>
@@ -790,84 +778,47 @@ export default function Option({ initialData = null, mode = "create" }) {
                 defaultValue={initialData?.paridade ?? ""}
               />
             </div>
-            {/* Obstetra principal - Select */}
             <div className="flex flex-col gap-2">
               <Label htmlFor="obstetraPrincipalId">Obstetra Principal</Label>
               <Select
                 value={principalId}
                 onValueChange={(v) => setPrincipalId(v)}
-                disabled={doctorsLoading || !isAdmin}
+                disabled={doctorsLoading}
               >
                 <SelectTrigger id="obstetraPrincipalId" className="w-full">
                   <SelectValue
                     placeholder={
-                      !isAdmin
-                        ? formatDoctorLabel(myProfile) || "Você (fixo)"
-                        : initialPrincipalLabel || "Selecione a obstetra"
+                      initialPrincipalLabel || "Selecione a obstetra"
                     }
                   />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
                     <SelectLabel>Obstetras</SelectLabel>
-                    {/* Quando MEDICA, exibimos apenas informação de que está fixo */}
-                    {!isAdmin ? (
-                      myProfile?.id ? (
+                    {currentPrincipal &&
+                      !allDoctors.some(
+                        (d) => String(d?.id) === String(currentPrincipal?.id)
+                      ) && (
                         <SelectItem
-                          key={`self-fixed-${myProfile.id}`}
-                          value={String(myProfile.id)}
+                          key={`current-${currentPrincipal.id}`}
+                          value={String(currentPrincipal.id)}
                         >
-                          {formatDoctorLabel(myProfile) || "Você"}
+                          {formatDoctorLabel(currentPrincipal) ||
+                            String(currentPrincipal.id)}
                         </SelectItem>
-                      ) : null
-                    ) : (
-                      <>
-                        {/* Garante que a obstetra cadastrada apareça na lista */}
-                        {currentPrincipal &&
-                          String(currentPrincipal?.id) !==
-                            String(myProfile?.id) &&
-                          !uniqueDoctors.some(
-                            (d) =>
-                              String(d?.id) === String(currentPrincipal?.id)
-                          ) && (
-                            <SelectItem
-                              key={`current-${currentPrincipal.id}`}
-                              value={String(currentPrincipal.id)}
-                            >
-                              {formatDoctorLabel(currentPrincipal) ||
-                                String(currentPrincipal.id)}
-                            </SelectItem>
-                          )}
-                        {/* Option "Você" como disponível, mas não é fallback automático */}
-                        {myProfile?.id && (
-                          <SelectItem
-                            key={`self-${myProfile.id}`}
-                            value={String(myProfile.id)}
-                          >
-                            {formatDoctorLabel(myProfile) || "Você"}
-                          </SelectItem>
-                        )}
-                        {uniqueDoctors.map((doc) => (
-                          <SelectItem
-                            key={`doc-${doc?.id}`}
-                            value={String(doc?.id)}
-                          >
-                            {formatDoctorLabel(doc)}
-                          </SelectItem>
-                        ))}
-                      </>
-                    )}
+                      )}
+                    {allDoctors.map((doc) => (
+                      <SelectItem
+                        key={`doc-${doc?.id}`}
+                        value={String(doc?.id)}
+                      >
+                        {formatDoctorLabel(doc)}
+                      </SelectItem>
+                    ))}
                   </SelectGroup>
                 </SelectContent>
               </Select>
-              {/* Informação auxiliar para MEDICA */}
-              {!isAdmin && (
-                <div className="text-xs text-[#64748b]">
-                  Obstetra principal fixo como a usuária logada.
-                </div>
-              )}
             </div>
-            {/* Obstetra 2 (Obrigatória) */}
             <div className="flex flex-col gap-2">
               <Label htmlFor="obstetra2Id">Obstetra 2 (obrigatória)</Label>
               <Select
@@ -905,7 +856,6 @@ export default function Option({ initialData = null, mode = "create" }) {
                 </SelectContent>
               </Select>
             </div>
-            {/* Obstetra 3 (Opcional) */}
             <div className="flex flex-col gap-2">
               <Label htmlFor="obstetra3Id">Obstetra 3 (opcional)</Label>
               <Select
@@ -951,7 +901,11 @@ export default function Option({ initialData = null, mode = "create" }) {
                 type="date"
                 placeholder=""
                 defaultValue={toInputDate(initialData?.dpp)}
+                readOnly
               />
+              <div className="text-xs text-[#64748b]">
+                DPP é calculada automaticamente e não é editável.
+              </div>
             </div>
             <div className="flex items-center gap-2">
               <Checkbox
@@ -980,7 +934,6 @@ export default function Option({ initialData = null, mode = "create" }) {
               />
               <Label htmlFor="apaRealizada">APA Realizada</Label>
             </div>
-            {/* IG (Idade Gestacional) - cálculo automático via DUM/Ultrassom (opcional em parto finalizado) */}
             <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-3 gap-4 border border-[#e5e7eb] rounded-md p-3">
               <div className="flex flex-col gap-2">
                 <Label htmlFor="dataUltimaMenstruacao">
@@ -990,8 +943,7 @@ export default function Option({ initialData = null, mode = "create" }) {
                   id="dataUltimaMenstruacao"
                   name="dataUltimaMenstruacao"
                   type="date"
-                  placeholder=""
-                  defaultValue={toInputDate(initialData?.dataUltimaMenstruacao)}
+                  value={dumDate}
                   onChange={(e) => setDumDate(e.target.value)}
                 />
               </div>
@@ -1001,8 +953,7 @@ export default function Option({ initialData = null, mode = "create" }) {
                   id="dataUltrassom"
                   name="dataUltrassom"
                   type="date"
-                  placeholder=""
-                  defaultValue={toInputDate(initialData?.dataUltrassom)}
+                  value={usDate}
                   onChange={(e) => setUsDate(e.target.value)}
                 />
               </div>
@@ -1014,22 +965,21 @@ export default function Option({ initialData = null, mode = "create" }) {
                   type="number"
                   step="0.1"
                   placeholder="Ex: 35.5"
-                  defaultValue={initialData?.igUltrassom ?? ""}
+                  value={igUsInput}
                   onChange={(e) => setIgUsInput(e.target.value)}
                   disabled={!usDate}
                 />
               </div>
-              {/* Prévia ao usuário: IG atual calculada (somente exibição) */}
               <div className="col-span-1 md:col-span-3 text-xs text-[#2f4a64]">
                 {(() => {
-                  const preview = computeIGPreview();
+                  const preview = computeIG();
                   return preview ? `Prévia IG atual: ${preview}` : "";
                 })()}
               </div>
               <div className="col-span-1 md:col-span-3 text-xs text-[#64748b]">
                 Em parto finalizado, a IG pode não ser tão relevante, mas será
-                calculada automaticamente se os dados forem informados. "IG no
-                Ultrassom" refere-se à IG no laudo do exame e só deve ser
+                calculada automaticamente se os dados forem informados. IG no
+                Ultrassom refere-se à IG no laudo do exame e só deve ser
                 preenchido se houver data de ultrassom.
               </div>
             </div>
@@ -1080,7 +1030,7 @@ export default function Option({ initialData = null, mode = "create" }) {
               />
             </div>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="parto">Data da última consulta</Label>
+              <Label htmlFor="consulta">Data da última consulta</Label>
               <Input
                 id="consulta"
                 name="consulta"
@@ -1141,7 +1091,7 @@ export default function Option({ initialData = null, mode = "create" }) {
                 name="observacoes"
                 className="w-full min-h-[80px] rounded-md border border-[#e5e7eb] p-2 focus-visible:outline-none focus-visible:ring-0"
                 placeholder="Observações da paciente..."
-                defaultValue={observacoes}
+                value={observacoes}
                 onChange={(e) => setObservacoes(e.target.value)}
               />
             </div>
@@ -1151,8 +1101,19 @@ export default function Option({ initialData = null, mode = "create" }) {
       <div className="mt-6 flex justify-end">
         <button
           type="submit"
-          className="cursor-pointer inline-flex items-center gap-2 bg-primary text-white px-4 py-2 rounded-md hover:bg-primary/90"
+          disabled={isSubmitting}
+          className="cursor-pointer inline-flex items-center gap-2 bg-primary text-white px-4 py-2 rounded-md hover:bg-primary/90 disabled:opacity-60 disabled:cursor-not-allowed"
         >
+          {isSubmitting ? (
+            <div className="flex justify-center items-center">
+              <div
+                className="h-5 w-5 animate-spin rounded-full border-4 border-solid"
+                style={{ borderColor: "#FFF", borderTopColor: "transparent" }}
+                aria-label="Carregando"
+                role="status"
+              />
+            </div>
+          ) : null}
           {mode === "edit" ? "Salvar alterações" : "Inserir"}
         </button>
       </div>

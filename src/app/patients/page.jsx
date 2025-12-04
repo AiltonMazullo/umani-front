@@ -11,7 +11,7 @@ export default function PatientList() {
 
   return (
     <ProtectedRoute>
-      <div className="w-full h-screen overflow-hidden bg-[--background] p-16">
+      <div className="w-full h-screen bg-(--background) p-16">
         <header className="fixed top-0 left-0 right-0 z-50 flex justify-between items-center p-4 w-full rounded-xl shadow-[0_8px_24px_rgba(0,0,0,0.12)] bg-white/90 backdrop-blur">
           <div className="flex flex-row items-center gap-2">
             <Button

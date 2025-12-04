@@ -50,11 +50,11 @@ export function PatientsProvider({ children }) {
   );
 
   const updatePatient = useCallback(
-    async (id, payload) => {
+    async (id, payload, ownerMedicaId) => {
       try {
         setLoading(true);
         setError(null);
-        const res = await updatePatientService(id, payload);
+        const res = await updatePatientService(id, payload, ownerMedicaId);
         await loadList();
         return res;
       } catch (err) {

@@ -91,7 +91,7 @@ export default function Dashboard() {
 
   return (
     <ProtectedRoute>
-      <div className="w-full h-screen overflow-hidden pt-20">
+      <div className="w-full h-screen pt-20">
         <Header />
         <main className="w-full h-screen ">
           <AnimatePresence mode="wait">
