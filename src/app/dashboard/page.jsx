@@ -21,20 +21,34 @@ import { usePatientsList } from "@/hooks/usePatients";
 
 export default function Dashboard() {
   const [isLoading, setIsLoading] = useState(false);
-  const [selectedMonth, setSelectedMonth] = useState("all"); // "all" ou 1..12
-  const [selectedYear, setSelectedYear] = useState("all"); // "all" ou ano específico
+  const [selectedMonth, setSelectedMonth] = useState("all");
+  const [selectedYear, setSelectedYear] = useState("all");
   const [showMonthMenu, setShowMonthMenu] = useState(false);
   const [showYearMenu, setShowYearMenu] = useState(false);
+
   const { data: myProfile, loading: loadingProfile } = useMyProfile();
-  // Quando não há perfil carregado ainda, não passar filtros (undefined) para manter objeto estável no hook
-  const filters = myProfile?.id
-    ? { obstetraPrincipalId: myProfile.id }
-    : undefined;
+
+  const filters = useMemo(() => {
+    return myProfile?.id ? { obstetraPrincipalId: myProfile.id } : undefined;
+  }, [myProfile?.id]);
+
   const {
     data: patients,
     loading: loadingPatients,
     error: patientsError,
   } = usePatientsList(filters);
+
+  const sheetFilters = useMemo(() => {
+    if (myProfile?.id) {
+      return {
+        obstetraPrincipalId: myProfile.id,
+        month: selectedMonth,
+        year: selectedYear,
+      };
+    }
+    return { month: selectedMonth, year: selectedYear };
+  }, [myProfile?.id, selectedMonth, selectedYear]);
+
 
   const getPatientDate = (p) => {
     const date = p?.ultimaConsulta || p?.dataParto || p?.dpp || null;
@@ -293,17 +307,7 @@ export default function Dashboard() {
               Nova Paciente
             </Button>
           </div>
-          <SheetComponent
-            filters={
-              myProfile?.id
-                ? {
-                    obstetraPrincipalId: myProfile.id,
-                    month: selectedMonth,
-                    year: selectedYear,
-                  }
-                : { month: selectedMonth, year: selectedYear }
-            }
-          />
+          <SheetComponent filters={sheetFilters} />
         </main>
       </div>
     </ProtectedRoute>
